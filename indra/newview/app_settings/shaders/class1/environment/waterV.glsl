@@ -47,6 +47,12 @@ uniform vec4 waveQA;     // sideways pull, Gerstner Q times amplitude
 uniform vec4 waveDirX;   // travel direction
 uniform vec4 waveDirY;
 uniform vec4 wavePhase;  // phase at the agent region's origin, now
+
+// Boat wakes: fading rings from the PhysX engine's wake pings. Per ring:
+// wakeA = centre x, y (agent coordinates), ring radius, height; wakeB = wave number, width.
+uniform int wakeCount;
+uniform vec4 wakeA[64];
+uniform vec4 wakeB[64];
 // </FS:Outworldz>
 
 out vec4 refCoord;
@@ -84,6 +90,32 @@ vec3 seaWaves(vec2 p, float fade, out vec3 n, out vec3 t)
     t = normalize(along_x);
     return move;
 }
+
+// Boat wakes: how far the rings lift the water at p, and the slope (dh/dx, dh/dy) there.
+float wakeRings(vec2 p, out vec2 slope)
+{
+    float h = 0.0;
+    slope = vec2(0.0);
+    for (int i = 0; i < wakeCount; i++)
+    {
+        vec2 d = p - wakeA[i].xy;
+        float r = length(d);
+        float off = r - wakeA[i].z;
+        float w = wakeB[i].y;
+        if (abs(off) > 2.0 * w)
+        {
+            continue;
+        }
+        float e = off / w;
+        float g = wakeA[i].w * exp(-e * e);
+        float k = wakeB[i].x;
+        float c = cos(k * off);
+        float s = sin(k * off);
+        h += g * c;
+        slope += g * (-2.0 * off / (w * w) * c - k * s) * d / max(r, 0.01);
+    }
+    return h;
+}
 // </FS:Outworldz>
 
 void main()
@@ -93,6 +125,9 @@ void main()
     vec3 sea_tangent;
     float sea_fade = 1.0 - smoothstep(384.0, 768.0, length(position.xy - eyeVec.xy));
     vec3 sea_position = position + seaWaves(position.xy, sea_fade, sea_normal, sea_tangent);
+    vec2 wake_slope;
+    sea_position.z += wakeRings(position.xy, wake_slope) * sea_fade;
+    sea_normal = normalize(vec3(sea_normal.xy - wake_slope * sea_fade * sea_normal.z, sea_normal.z));
     // </FS:Outworldz>
 
     //transform vertex

@@ -329,11 +329,18 @@ void LLDrawPoolWater::pushWaterPlanes(int pass)
     static LLStaticHashedString s_wave_dir_x("waveDirX");
     static LLStaticHashedString s_wave_dir_y("waveDirY");
     static LLStaticHashedString s_wave_phase("wavePhase");
+    static LLStaticHashedString s_wake_count("wakeCount");
+    static LLStaticHashedString s_wake_a("wakeA");
+    static LLStaticHashedString s_wake_b("wakeB");
 
     LLGLSLShader* shader = LLGLSLShader::sCurBoundShaderPtr;
     LLViewerRegion* agent_region = gAgent.getRegion();
     const LLVector3d agent_origin = agent_region ? agent_region->getOriginGlobal() : LLVector3d::zero;
     const F64 now = LLDate::now().secondsSinceEpoch();
+    // Boat wakes: the same rings on every region's water.
+    static F32 wake_a[LLWaterWaves::MAX_WAKES * 4];
+    static F32 wake_b[LLWaterWaves::MAX_WAKES * 4];
+    const S32 wake_count = LLWaterWaves::getWakeUniforms(agent_origin, gAgent.getPositionGlobal(), now, wake_a, wake_b);
     // </FS:Outworldz>
 
     LLVOWater* water = nullptr;
@@ -356,6 +363,13 @@ void LLDrawPoolWater::pushWaterPlanes(int pass)
             shader->uniform4fv(s_wave_dir_x, 1, dir_x);
             shader->uniform4fv(s_wave_dir_y, 1, dir_y);
             shader->uniform4fv(s_wave_phase, 1, phase);
+            const bool wakes = wake_count > 0 && LLPipeline::sRenderTransparentWater && !water->getIsEdgePatch();
+            shader->uniform1i(s_wake_count, wakes ? wake_count : 0);
+            if (wakes)
+            {
+                shader->uniform4fv(s_wake_a, wake_count, wake_a);
+                shader->uniform4fv(s_wake_b, wake_count, wake_b);
+            }
         }
         // </FS:Outworldz>
 

@@ -45,10 +45,14 @@
 #include "lldispatcher.h"
 #include "llviewergenericmessage.h"
 #include "message.h"
+#include <algorithm>
 #include <cmath>
+#include <deque>
 #include <locale>
 #include <map>
+#include <set>
 #include <sstream>
+#include <vector>
 // </FS:Outworldz>
 
 ///////////////////////////////////
@@ -136,11 +140,10 @@ bool LLVOWater::updateGeometry(LLDrawable *drawable)
     // <FS:Outworldz> Sea waves. Hole water (filling empty grid squares around
     // the agent's region) belongs to the agent's region, so it carries on the
     // same waves. Far patches keep the coarse grid: the shader fades waves out by 768 m.
-    LLWaterWaves waves;
     const LLVector3 centre = getPositionAgent();
     const F32 region_half = getRegion() ? getRegion()->getWidth() * 0.5f : 128.f;
     const bool near_agent = llabs(centre.mV[VX] - region_half) < 1024.f && llabs(centre.mV[VY] - region_half) < 1024.f;
-    if (!mIsEdgePatch && near_agent && LLPipeline::sRenderTransparentWater && LLWaterWaves::forRegion(getRegion(), waves))
+    if (!mIsEdgePatch && near_agent && LLPipeline::sRenderTransparentWater && LLWaterWaves::useWaveMesh(getRegion()))
     {
         return updateWaveGeometry(face);
     }
@@ -321,6 +324,58 @@ namespace
         }
     };
     LLPhysXWavesDispatchHandler sPhysXWavesHandler;
+
+    // Boat wakes: pings from every region, in grid-wide metres and Unix seconds.
+    struct WakePing
+    {
+        LLVector3d pos;
+        F64 time, k, speed, width, amp, life;
+    };
+    const size_t WAKE_PINGS_KEPT = 512;
+    std::deque<WakePing> sWakePings;
+    std::set<U64> sWakeRegions;     // regions that have sent wakes: their water gets the fine mesh
+
+    // Generic message PhysXWake: one string per ping, "x y time k speed width amp life", region metres.
+    class LLPhysXWakeDispatchHandler : public LLDispatchHandler
+    {
+    public:
+        bool operator()(const LLDispatcher*, const std::string&, const LLUUID&, const sparam_t& strings) override
+        {
+            LLViewerRegion* regionp = LLWorld::getInstance()->getRegion(gMessageSystem->getSender());
+            if (!regionp)
+            {
+                return true;
+            }
+            const LLVector3d origin = regionp->getOriginGlobal();
+            for (const std::string& text : strings)
+            {
+                std::istringstream in(text);
+                in.imbue(std::locale::classic());
+                F64 x, y;
+                WakePing p;
+                in >> x >> y >> p.time >> p.k >> p.speed >> p.width >> p.amp >> p.life;
+                if (in.fail() || !std::isfinite(p.time) || p.width <= 0.0 || p.life <= 0.0)
+                {
+                    LL_WARNS_ONCE() << "PhysXWake ping with bad numbers: " << text << LL_ENDL;
+                    continue;
+                }
+                p.pos = origin + LLVector3d(x, y, 0.0);
+                sWakePings.push_back(p);
+            }
+            while (sWakePings.size() > WAKE_PINGS_KEPT)
+            {
+                sWakePings.pop_front();
+            }
+            // Flat water is drawn as a few big squares; the first wake switches the region to the fine mesh.
+            if (sWakeRegions.insert(regionp->getHandle()).second)
+            {
+                LL_INFOS() << "Boat wakes on " << regionp->getName() << LL_ENDL;
+                rebuildWater();
+            }
+            return true;
+        }
+    };
+    LLPhysXWakeDispatchHandler sPhysXWakeHandler;
 }
 
 void LLWaterWaves::registerLiveUpdates()
@@ -329,6 +384,61 @@ void LLWaterWaves::registerLiveUpdates()
     {
         gGenericDispatcher.addHandler("PhysXWaves", &sPhysXWavesHandler);
     }
+    if (!gGenericDispatcher.isHandlerPresent("PhysXWake"))
+    {
+        gGenericDispatcher.addHandler("PhysXWake", &sPhysXWakeHandler);
+    }
+}
+
+bool LLWaterWaves::useWaveMesh(LLViewerRegion* regionp)
+{
+    if (!regionp)
+    {
+        return false;
+    }
+    if (sWakeRegions.count(regionp->getHandle()))
+    {
+        return true;
+    }
+    LLWaterWaves waves;
+    return forRegion(regionp, waves);
+}
+
+S32 LLWaterWaves::getWakeUniforms(const LLVector3d& agent_origin, const LLVector3d& agent_pos, F64 unix_time,
+                                  F32 a[], F32 b[])
+{
+    // Forget rings that have died out.
+    sWakePings.erase(std::remove_if(sWakePings.begin(), sWakePings.end(),
+        [unix_time](const WakePing& p) { return unix_time - p.time >= p.life; }), sWakePings.end());
+
+    std::vector<std::pair<F64, const WakePing*>> nearest;
+    nearest.reserve(sWakePings.size());
+    for (const WakePing& p : sWakePings)
+    {
+        nearest.emplace_back((p.pos - agent_pos).magVecSquared(), &p);
+    }
+    const size_t count = llmin(nearest.size(), (size_t)MAX_WAKES);
+    std::partial_sort(nearest.begin(), nearest.begin() + count, nearest.end(),
+        [](const auto& l, const auto& r) { return l.first < r.first; });
+
+    for (size_t n = 0; n < count; n++)
+    {
+        const WakePing& p = *nearest[n].second;
+        // The same ring as PhysXWakeField.HeightAt: its edge moves out at speed, and it fades
+        // with age and as 1 / sqrt(radius) as it spreads.
+        F64 age = llmax(0.0, unix_time - p.time);
+        F64 front = p.speed * age;
+        F64 height = p.amp * (1.0 - age / p.life) / sqrt(1.0 + front);
+        a[n * 4 + 0] = (F32)(p.pos.mdV[VX] - agent_origin.mdV[VX]);
+        a[n * 4 + 1] = (F32)(p.pos.mdV[VY] - agent_origin.mdV[VY]);
+        a[n * 4 + 2] = (F32)front;
+        a[n * 4 + 3] = (F32)height;
+        b[n * 4 + 0] = (F32)p.k;
+        b[n * 4 + 1] = (F32)p.width;
+        b[n * 4 + 2] = 0.f;
+        b[n * 4 + 3] = 0.f;
+    }
+    return (S32)count;
 }
 
 void LLWaterWaves::clearLive(U64 region_handle)

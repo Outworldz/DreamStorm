@@ -117,6 +117,20 @@ public:
     // Fresh SimulatorFeatures for a region replace any live change it sent before.
     static void clearLive(U64 region_handle);
 
+    // Boat wakes. A region sends generic message PhysXWake twice a second with new
+    // "pings": points a moving or falling object passed. Each spreads out as a fading
+    // ring, the same rings the PhysX engine rocks boats with (PhysXWake.cs).
+    static const S32 MAX_WAKES = 64;
+
+    // A region's water needs the fine moving mesh: it has waves, or it has sent wakes.
+    static bool useWaveMesh(LLViewerRegion* regionp);
+
+    // Shader uniforms for up to MAX_WAKES live rings nearest the agent, in agent
+    // coordinates. a[4n..] = x, y, ring radius, height; b[4n..] = wave number, width, 0, 0.
+    // Returns how many.
+    static S32 getWakeUniforms(const LLVector3d& agent_origin, const LLVector3d& agent_pos, F64 unix_time,
+                               F32 a[], F32 b[]);
+
     // Shader uniforms for vertices in agent coordinates. agent_origin is the
     // agent region's global origin and unix_time the shared wave clock.
     void getUniforms(const LLVector3d& agent_origin, F64 unix_time,
