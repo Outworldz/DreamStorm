@@ -41,6 +41,15 @@
 #include "llworld.h"
 #include "pipeline.h"
 #include "llspatialpartition.h"
+// <FS:Outworldz> Sea waves: live changes by generic message
+#include "lldispatcher.h"
+#include "llviewergenericmessage.h"
+#include "message.h"
+#include <cmath>
+#include <locale>
+#include <map>
+#include <sstream>
+// </FS:Outworldz>
 
 ///////////////////////////////////
 
@@ -255,21 +264,104 @@ namespace
     const S32 WAVE_GRID_MAX     = 254;  // (n + 1)^2 vertices must fit 16-bit indices
 
     F64 waveLerp(F64 a, F64 b, F64 t) { return a + (b - a) * t; }
+
+    // Live wave changes by region handle: { Height, Style, Direction }, as in SimulatorFeatures.
+    std::map<U64, LLSD> sLiveWaves;
+
+    // A number the sim wrote with a dot, whatever this PC's locale.
+    bool waveNumber(const std::string& text, F64& value)
+    {
+        std::istringstream in(text);
+        in.imbue(std::locale::classic());
+        in >> value;
+        return !in.fail() && std::isfinite(value);
+    }
+
+    // Redraw every sea near the agent: region water and the hole water that borrows the agent region's waves.
+    void rebuildWater()
+    {
+        for (LLViewerRegion* regionp : LLWorld::getInstance()->getRegionList())
+        {
+            LLVOWater* waterp = regionp ? regionp->getLand().getWaterObj() : nullptr;
+            if (waterp && waterp->mDrawable.notNull())
+            {
+                gPipeline.markRebuild(waterp->mDrawable, LLDrawable::REBUILD_ALL);
+            }
+        }
+        LLWorld::getInstance()->updateWaterObjects();
+    }
+
+    // Generic message PhysXWaves from a sim: [height, style, direction]; height 0 = flat sea.
+    class LLPhysXWavesDispatchHandler : public LLDispatchHandler
+    {
+    public:
+        bool operator()(const LLDispatcher*, const std::string&, const LLUUID&, const sparam_t& strings) override
+        {
+            F64 height = 0.0, style = 0.0, direction = 0.0;
+            if (strings.size() < 3 || !waveNumber(strings[0], height) || !waveNumber(strings[1], style)
+                || !waveNumber(strings[2], direction))
+            {
+                LL_WARNS() << "PhysXWaves message with bad numbers" << LL_ENDL;
+                return false;
+            }
+            // dispatch runs inside the message handler, so the sender is the region that sent it
+            LLViewerRegion* regionp = LLWorld::getInstance()->getRegion(gMessageSystem->getSender());
+            if (!regionp)
+            {
+                return true;
+            }
+            LLSD settings;
+            settings["Height"] = height;
+            settings["Style"] = style;
+            settings["Direction"] = direction;
+            sLiveWaves[regionp->getHandle()] = settings;
+            LL_INFOS() << "Sea waves on " << regionp->getName() << " now " << height << " m, style " << style << LL_ENDL;
+            rebuildWater();
+            return true;
+        }
+    };
+    LLPhysXWavesDispatchHandler sPhysXWavesHandler;
+}
+
+void LLWaterWaves::registerLiveUpdates()
+{
+    if (!gGenericDispatcher.isHandlerPresent("PhysXWaves"))
+    {
+        gGenericDispatcher.addHandler("PhysXWaves", &sPhysXWavesHandler);
+    }
+}
+
+void LLWaterWaves::clearLive(U64 region_handle)
+{
+    sLiveWaves.erase(region_handle);
 }
 
 bool LLWaterWaves::forRegion(LLViewerRegion* regionp, LLWaterWaves& waves)
 {
-    if (!regionp || !regionp->simulatorFeaturesReceived())
+    if (!regionp)
     {
         return false;
     }
-    LLSD features;
-    regionp->getSimulatorFeatures(features);
-    if (!features.has("OpenSimExtras") || !features["OpenSimExtras"].has("PhysXWaves"))
+    LLSD settings;
+    auto live = sLiveWaves.find(regionp->getHandle());
+    if (live != sLiveWaves.end())
     {
-        return false;
+        settings = live->second;
     }
-    const LLSD& settings = features["OpenSimExtras"]["PhysXWaves"];
+    else
+    {
+        if (!regionp->simulatorFeaturesReceived())
+        {
+            return false;
+        }
+        LLSD features;
+        regionp->getSimulatorFeatures(features);
+        if (!features.has("OpenSimExtras") || !features["OpenSimExtras"].has("PhysXWaves"))
+        {
+            return false;
+        }
+        settings = features["OpenSimExtras"]["PhysXWaves"];
+    }
     F64 height = settings["Height"].asReal();
     if (height <= 0.0)
     {

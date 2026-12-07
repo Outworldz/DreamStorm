@@ -109,6 +109,14 @@ public:
     // The waves of a region's sea; false when its water is flat.
     static bool forRegion(LLViewerRegion* regionp, LLWaterWaves& waves);
 
+    // A region can change its waves live (DreamGrid slider, LSL): it sends generic
+    // message PhysXWaves [height, style, direction], which wins over the
+    // SimulatorFeatures it sent on arrival. Safe to call more than once.
+    static void registerLiveUpdates();
+
+    // Fresh SimulatorFeatures for a region replace any live change it sent before.
+    static void clearLive(U64 region_handle);
+
     // Shader uniforms for vertices in agent coordinates. agent_origin is the
     // agent region's global origin and unix_time the shared wave clock.
     void getUniforms(const LLVector3d& agent_origin, F64 unix_time,

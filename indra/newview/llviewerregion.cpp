@@ -2645,6 +2645,9 @@ void LLViewerRegion::setSimulatorFeatures(const LLSD& sim_features)
     auto work = [=]()
         {
             // <FS:Outworldz> Sea waves: redraw this region's water on a fine grid.
+            // These features are newer than any live PhysXWaves message the region sent before.
+            LLWaterWaves::registerLiveUpdates();
+            LLWaterWaves::clearLive(region_handle);
             if (features.has("OpenSimExtras") && features["OpenSimExtras"].has("PhysXWaves"))
             {
                 LLViewerRegion* regionp = LLWorld::getInstance()->getRegionFromHandle(region_handle);
