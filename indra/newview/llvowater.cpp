@@ -42,6 +42,7 @@
 #include "pipeline.h"
 #include "llspatialpartition.h"
 // <FS:Outworldz> Sea waves: live changes by generic message
+#include "lldate.h"
 #include "lldispatcher.h"
 #include "llviewergenericmessage.h"
 #include "message.h"
@@ -330,7 +331,9 @@ namespace
     {
         LLVector3d pos;
         F64 time, k, speed, width, amp, life;
+        F64 received;   // this PC's clock when it arrived: a new ring grows in, it does not pop in
     };
+    const F64 WAKE_FADE_IN = 0.3;   // seconds
     const size_t WAKE_PINGS_KEPT = 512;
     std::deque<WakePing> sWakePings;
     std::set<U64> sWakeRegions;     // regions that have sent wakes: their water gets the fine mesh
@@ -360,6 +363,7 @@ namespace
                     continue;
                 }
                 p.pos = origin + LLVector3d(x, y, 0.0);
+                p.received = LLDate::now().secondsSinceEpoch();
                 sWakePings.push_back(p);
             }
             while (sWakePings.size() > WAKE_PINGS_KEPT)
@@ -429,6 +433,8 @@ S32 LLWaterWaves::getWakeUniforms(const LLVector3d& agent_origin, const LLVector
         F64 age = llmax(0.0, unix_time - p.time);
         F64 front = p.speed * age;
         F64 height = p.amp * (1.0 - age / p.life) / sqrt(1.0 + front);
+        // Rings arrive a few at a time; growing each in hides the steps.
+        height *= llclamp((unix_time - p.received) / WAKE_FADE_IN, 0.0, 1.0);
         a[n * 4 + 0] = (F32)(p.pos.mdV[VX] - agent_origin.mdV[VX]);
         a[n * 4 + 1] = (F32)(p.pos.mdV[VY] - agent_origin.mdV[VY]);
         a[n * 4 + 2] = (F32)front;
