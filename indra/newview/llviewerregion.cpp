@@ -2648,6 +2648,16 @@ void LLViewerRegion::setSimulatorFeatures(const LLSD& sim_features)
             // These features are newer than any live PhysXWaves message the region sent before.
             LLWaterWaves::registerLiveUpdates();
             LLWaterWaves::clearLive(region_handle);
+            // Gusty wind: the region's GustyWind gust level; absent = a plain region, wind drawn as before
+            if (LLViewerRegion* windp = LLWorld::getInstance()->getRegionFromHandle(region_handle))
+            {
+                F32 gusts = 0.f;
+                if (features.has("OpenSimExtras") && features["OpenSimExtras"].has("WindGusts"))
+                {
+                    gusts = (F32)features["OpenSimExtras"]["WindGusts"].asReal();
+                }
+                windp->mWind.setGustLevel(gusts);
+            }
             if (features.has("OpenSimExtras") && features["OpenSimExtras"].has("PhysXWaves"))
             {
                 LLViewerRegion* regionp = LLWorld::getInstance()->getRegionFromHandle(region_handle);

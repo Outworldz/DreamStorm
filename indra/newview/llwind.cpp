@@ -49,6 +49,8 @@
 #include "llviewerregion.h"
 #include "llagent.h"
 // </FS:CR> Aurora Sim
+#include "llframetimer.h"      // <FS:Outworldz/> Gusty wind
+#include "llviewercontrol.h"   // <FS:Outworldz/> Gusty wind: gSavedSettings
 
 
 //////////////////////////////////////////////////////////////////////
@@ -56,7 +58,12 @@
 //////////////////////////////////////////////////////////////////////
 
 LLWind::LLWind()
-:   mSize(16)
+:   mSize(16),
+    mPrevVelX(nullptr), // <FS:Outworldz> Gusty wind
+    mPrevVelY(nullptr),
+    mLastUpdate(-1.0),
+    mInterval(1.0),
+    mGustLevel(0.f)     // </FS:Outworldz>
 {
     init();
 }
@@ -66,6 +73,8 @@ LLWind::~LLWind()
 {
     delete [] mVelX;
     delete [] mVelY;
+    delete [] mPrevVelX; // <FS:Outworldz> Gusty wind
+    delete [] mPrevVelY;
 }
 
 
@@ -82,11 +91,18 @@ void LLWind::init()
     mVelX = new F32[mSize*mSize];
     mVelY = new F32[mSize*mSize];
 
+    // <FS:Outworldz> Gusty wind
+    mPrevVelX = new F32[mSize*mSize];
+    mPrevVelY = new F32[mSize*mSize];
+    // </FS:Outworldz>
+
     S32 i;
     for (i = 0; i < mSize*mSize; i++)
     {
         mVelX[i] = 0.5f;
         mVelY[i] = 0.5f;
+        mPrevVelX[i] = 0.5f; // <FS:Outworldz/> Gusty wind
+        mPrevVelY[i] = 0.5f; // <FS:Outworldz/> Gusty wind
     }
 }
 
@@ -95,6 +111,18 @@ void LLWind::decompress(LLBitPack &bitpack, LLGroupHeader *group_headerp)
 {
     LLPatchHeader  patch_header;
     S32 buffer[16*16];
+
+    // <FS:Outworldz> Gusty wind: keep the old lattice to blend from, and learn how often updates come
+    // (GustyWind sends about once a second; the default wind every ~14 s).
+    memcpy(mPrevVelX, mVelX, sizeof(F32) * mSize * mSize);
+    memcpy(mPrevVelY, mVelY, sizeof(F32) * mSize * mSize);
+    F64 now = LLFrameTimer::getElapsedSeconds();
+    if (mLastUpdate >= 0.0)
+    {
+        mInterval = llclamp(now - mLastUpdate, 0.5, 15.0);
+    }
+    mLastUpdate = now;
+    // </FS:Outworldz>
 
     init_patch_decompressor(group_headerp->patch_size);
 
@@ -251,6 +279,25 @@ LLVector3 LLWind::getVelocity(const LLVector3 &pos_region)
     dx = ((pos_clamped_region.mV[VX] * mSize / region_width_meters) - (F32) i);
     dy = ((pos_clamped_region.mV[VY] * mSize / region_width_meters) - (F32) j);
 
+    // <FS:Outworldz> Gusty wind: on a GustyWind region, blend from the last lattice to this one over the
+    // time between updates (gusts swell instead of stepping once a second) and add the quick flutter the
+    // simulator cannot send. A plain region (gust level 0) takes the original path below.
+    if (mGustLevel > 0.f)
+    {
+        static LLCachedControl<bool> smoothing(gSavedSettings, "DSWindSmoothing", true);
+        static LLCachedControl<F32> turbulence_scale(gSavedSettings, "DSWindTurbulence", 1.f);
+        F64 now = LLFrameTimer::getElapsedSeconds();
+        LLVector3 wind = sample(mVelX, mVelY, k, i, j, dx, dy);
+        if (smoothing && mLastUpdate >= 0.0)
+        {
+            F32 t = llclamp((F32)((now - mLastUpdate) / mInterval), 0.f, 1.f);
+            wind = lerp(sample(mPrevVelX, mPrevVelY, k, i, j, dx, dy), wind, t);
+        }
+        wind *= 1.f + 0.25f * (mGustLevel / 100.f) * (F32)turbulence_scale * turbulence(now, pos_region);
+        return wind * WIND_SCALE_HACK;
+    }
+    // </FS:Outworldz>
+
     if ((i < mSize-1) && (j < mSize-1))
     {
         //  Interior points, no edges
@@ -277,5 +324,41 @@ void LLWind::setOriginGlobal(const LLVector3d &origin_global)
 {
     mOriginGlobal = origin_global;
 }
+
+// <FS:Outworldz> Gusty wind
+void LLWind::setGustLevel(F32 level)
+{
+    mGustLevel = llisnan(level) ? 0.f : llclamp(level, 0.f, 100.f);
+}
+
+F32 LLWind::turbulence(F64 now, const LLVector3 &pos_region)
+{
+    F64 p = pos_region.mV[VX] * 0.37 + pos_region.mV[VY] * 0.53 + pos_region.mV[VZ] * 0.29;
+    F64 s = sin(F_TWO_PI * 1.1 * now + p)
+          + 0.7 * sin(F_TWO_PI * 1.9 * now + p * 1.7)
+          + 0.5 * sin(F_TWO_PI * 2.7 * now + p * 2.3);
+    return (F32)(s / 2.2);
+}
+
+// Bilinear sample of one lattice, the same way getVelocity always has (edges take the cell itself).
+LLVector3 LLWind::sample(const F32 *vel_x, const F32 *vel_y, S32 k, S32 i, S32 j, F32 dx, F32 dy) const
+{
+    LLVector3 r_val;
+    if ((i < mSize-1) && (j < mSize-1))
+    {
+        r_val.mV[VX] = vel_x[k]*(1.0f - dx)*(1.0f - dy) + vel_x[k + 1]*dx*(1.0f - dy) +
+                       vel_x[k + mSize]*dy*(1.0f - dx) + vel_x[k + mSize + 1]*dx*dy;
+        r_val.mV[VY] = vel_y[k]*(1.0f - dx)*(1.0f - dy) + vel_y[k + 1]*dx*(1.0f - dy) +
+                       vel_y[k + mSize]*dy*(1.0f - dx) + vel_y[k + mSize + 1]*dx*dy;
+    }
+    else
+    {
+        r_val.mV[VX] = vel_x[k];
+        r_val.mV[VY] = vel_y[k];
+    }
+    r_val.mV[VZ] = 0.f;
+    return r_val;
+}
+// </FS:Outworldz>
 
 

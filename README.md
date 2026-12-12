@@ -66,7 +66,9 @@ All changes are marked `<FS:Outworldz>` in the code.
 - `indra/newview/llflexibleobject.h`, `llflexibleobject.cpp`: extra flexi detail, floor collision, and the cloth mode.
 - `indra/newview/llflexicloth.h`, `llflexicloth.cpp` (new): a small Verlet cloth solver.
 - `indra/llmath/llvolume.h`, `llvolume.cpp`: `LLVolume::regenDeformed()`, so the cloth can move the mesh points.
-- `indra/newview/app_settings/settings.xml`: the `DSFlexi*` settings.
+- `indra/newview/app_settings/settings.xml`: the `DSFlexi*` settings, and `DSWindSmoothing` / `DSWindTurbulence`.
+- `indra/newview/llwind.h`, `llwind.cpp`: gusty wind. On a region whose SimulatorFeatures carry `OpenSimExtras.WindGusts` (OpenSim's GustyWind plugin), the wind blends from one update to the next and gets a 1-3 Hz flutter, so flexis, cloth and particles swell and quiver in each gust. Without `WindGusts` the wind is read exactly as before.
+- `indra/newview/llviewerregion.cpp`: also reads `WindGusts` when the region's features arrive.
 
 ### Licence
 
