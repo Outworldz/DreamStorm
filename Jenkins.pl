@@ -189,8 +189,10 @@ Fail("GitHub already has release $Tag.") if $relcode == 0;
 
 # DigiCertUtil finds the certificate in the Windows store (CurrentUser\My), where SafeNet Authentication
 # Client puts it from the eToken. Check now, not after a 15-minute build.
-my ($certOut) = Read( qq{powershell -NoProfile -Command "if (Test-Path Cert:/CurrentUser/My/$Thumbprint) { 'found' } else { 'missing' }"}, 1 );
-if ( $certOut !~ /found/ ) {
+# certutil, not PowerShell: a Windows PowerShell started from PowerShell 7 can lose its Cert: drive.
+my ($certOut) = Read( qq{certutil -user -store My $Thumbprint}, 1 );
+( my $certHex = $certOut ) =~ s/\s+//g;    # certutil prints the hash with or without spaces
+if ( $certHex !~ /\Q$Thumbprint\E/i ) {
     my $msg = "The signing certificate $Thumbprint is not in your Windows certificate store.\n"
       . "  Plug in the SafeNet eToken, start SafeNet Authentication Client, and check that the Outworldz\n"
       . "  certificate (valid to 2027) shows under Personal in certmgr.msc. Then run this again.";
