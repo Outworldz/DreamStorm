@@ -27,10 +27,16 @@ A signed Windows installer is on the [Releases page](https://github.com/Outworld
 
 The simulator tells the viewer about the waves through the region's simulator features (`OpenSimExtras.PhysXWaves`: Height, Style, Direction). Regions without it, and every Second Life region, show normal flat water.
 
+### Live wave changes and boat wakes
+
+[DreamStorm 7.3.0.82975](https://github.com/Outworldz/DreamStorm/releases/tag/dreamstorm-7.3.0.82975) added both features. Keep **Transparent Water** on for both.
+
+- **Live wave changes:** When a compatible PhysX region sends a live update, DreamStorm redraws the water as wave height, style, or direction changes. You don’t need to leave and re-enter the region. If the region only sends wave settings on entry, re-enter to pick up changes.
+- **Boat wakes:** When the region sends PhysX boat-wake data, DreamStorm draws spreading rings on the water, even when the sea is otherwise flat.
+
 ### Known limits
 
 - Waves are drawn on your own region and on empty water up to about 1 km away. Water further out stays flat, and the waves fade out smoothly between 384 and 768 m.
-- A change of wave direction from the region's environment reaches the viewer when you next enter the region.
 
 ### Flexible prims: trains, capes and skirts (FlexiFix)
 
