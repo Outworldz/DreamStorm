@@ -11296,7 +11296,11 @@ void LLPipeline::generateSunShadow(LLCamera& camera)
                 mShadowError.mV[j] /= wpf.size();
                 mShadowError.mV[j] /= size.mV[0];
 
-                if (mShadowError.mV[j] > RenderShadowErrorCutoff)
+                // <FS> When all points share the same x in light space the best fit line divides by zero.
+                // The error is then NaN, which is never > cutoff, and the perspective path below built NaN matrices.
+                //if (mShadowError.mV[j] > RenderShadowErrorCutoff)
+                if (!llfinite(mShadowError.mV[j]) || mShadowError.mV[j] > RenderShadowErrorCutoff)
+                // </FS>
                 { //just use ortho projection
                     mShadowFOV.mV[j] = -1.f;
                     origin.clearVec();
@@ -11387,7 +11391,10 @@ void LLPipeline::generateSunShadow(LLCamera& camera)
                         yfar += diff;
                     }
 
-                    if (fovx > cutoff)
+                    // <FS> Same guard for the perspective fit
+                    //if (fovx > cutoff)
+                    if (!origin.isFinite() || !llfinite(fovx) || !llfinite(fovz) || fovx > cutoff)
+                    // </FS>
                     { //just use ortho projection
                         origin.clearVec();
                         mShadowError.mV[j] = -1.f;
