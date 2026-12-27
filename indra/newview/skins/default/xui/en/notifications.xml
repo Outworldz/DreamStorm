@@ -4217,6 +4217,17 @@ Could not teleport to [SLURL] as it's on a different grid ([GRID]) than the curr
      yestext="OK"/>
   </notification>
 
+  <notification
+   icon="alertmodal.tga"
+   name="FSHypergridDestinationNotFound"
+   type="alertmodal">
+Could not find the region "[REGION]" on [GRID]. That grid or region may be offline.
+    <tag>fail</tag>
+    <usetemplate
+     name="okbutton"
+     yestext="OK"/>
+  </notification>
+
   <notification icon="alertmodal.tga"
 		name="GeneralCertificateErrorShort"
 		type="alertmodal">

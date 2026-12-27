@@ -29,6 +29,9 @@
 
 #include "llframetimer.h"
 #include "v3dmath.h"
+#ifdef OPENSIM // <FS> Events on other grids
+#include "fshypergriddestination.h"
+#endif // </FS>
 
 class LLEventNotification;
 class LLMessageSystem;
@@ -50,6 +53,9 @@ struct LLEventInfo
     bool        mHasCover;
     U32         mCover;
     U32         mEventFlags;
+#ifdef OPENSIM // <FS> Events on other grids
+    hypergrid::Destination mDestination; // only valid if the event names its grid
+#endif // </FS>
 };
 
 class LLEventNotifier

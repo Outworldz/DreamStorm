@@ -1039,6 +1039,7 @@ set(viewer_HEADER_FILES
     fsfloaterwhitelisthelper.h
     fsjointpose.h
     fsgridhandler.h
+    fshypergriddestination.h
     fskeywords.h
     fslslbridge.h
     fslslbridgerequest.h
@@ -3277,6 +3278,9 @@ if (LL_TESTS)
       "${opensim_grid_test_libs}"
     )
     target_include_directories(INTEGRATION_TEST_fsslurl PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    # <FS> Addresses of events on other grids
+    LL_ADD_INTEGRATION_TEST(fshypergriddestination "" "llcommon;llmath")
+    # </FS>
   endif (NOT OPENSIM)#<FS:AW optional opensim support>
   # </FS:Beq>
 

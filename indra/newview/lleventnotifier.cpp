@@ -37,6 +37,9 @@
 #include "llagent.h"
 #include "llcommandhandler.h"   // secondlife:///app/... support
 #include "lltrans.h"
+#ifdef OPENSIM // <FS> Events on other grids
+#include "fsgridhandler.h"
+#endif // </FS>
 
 class LLEventHandler : public LLCommandHandler
 {
@@ -336,6 +339,13 @@ void LLEventInfo::unpack(LLMessageSystem* msg)
     U32 event_flags;
     msg->getU32("EventData", "EventFlags", event_flags);
     mEventFlags = event_flags;
+
+#ifdef OPENSIM // <FS> Events on other grids
+    if (LLGridManager::instance().isInOpenSim())
+    {
+        mDestination = hypergrid::parseEventDestination(mDesc);
+    }
+#endif // </FS>
 }
 
 LLEventNotification::LLEventNotification(U32 eventId, F64 eventEpoch, const std::string& eventDateStr, const std::string &eventName) :

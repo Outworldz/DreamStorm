@@ -66,6 +66,9 @@
 #include "llviewerregion.h"
 #include "llworldmapmessage.h"
 #include "message.h"
+#ifdef OPENSIM
+#include "fsworldmapmessage.h"
+#endif
 #include <boost/tokenizer.hpp>
 #include <boost/algorithm/string.hpp>
 #include <string>
@@ -595,6 +598,14 @@ bool FSFloaterSearch::displayEventDetails(LLEventInfo event)
     LLStringUtil::format_map_t map;
     map["DURATION"] = llformat("%d:%.2d", event.mDuration / 60, event.mDuration % 60);
     map["LOCATION"] = llformat("%s (%d, %d, %d)", event.mSimName.c_str(), region_x, region_y, region_z);
+#ifdef OPENSIM
+    mDestination = event.mDestination;
+    if (mDestination.isValid())
+    {
+        map["LOCATION"] = llformat("%s @ %s (%d, %d, %d)", mDestination.mRegion.c_str(), mDestination.mGrid.c_str(),
+            (S32)mDestination.mPosition.mV[VX], (S32)mDestination.mPosition.mV[VY], (S32)mDestination.mPosition.mV[VZ]);
+    }
+#endif
     if (event.mHasCover)
     {
         map["COVERCHARGE"] = llformat("L$%d", event.mCover);
@@ -614,6 +625,19 @@ bool FSFloaterSearch::displayEventDetails(LLEventInfo event)
     childSetVisible("teleport_btn", true);
     childSetVisible("map_btn", true);
     childSetVisible("event_reminder_btn", true);
+
+    // Without a local region there is no parcel picture to look up, and OpenSim answers
+    // a request for an empty name with an alert.
+#ifdef OPENSIM
+    const bool has_local_region = !event.mSimName.empty() && !mDestination.isValid();
+#else
+    const bool has_local_region = !event.mSimName.empty();
+#endif
+    if (!has_local_region)
+    {
+        setLoadingProgress(false);
+        return true;
+    }
 
     LLWorldMapMessage::getInstance()->sendNamedRegionRequest(event.mSimName, boost::bind(&FSFloaterSearch::regionHandleCallback, this, _1, event.mPosGlobal), "", false);
 
@@ -702,6 +726,9 @@ void FSFloaterSearch::flushDetails()
     mDetailSnapshot->setValue(LLSD());
     mDetailMaturity->setVisible(false);
     mParcelGlobal.setZero();
+#ifdef OPENSIM
+    mDestination = {};
+#endif
 }
 
 void FSFloaterSearch::onBtnPeopleProfile()
@@ -736,10 +763,26 @@ void FSFloaterSearch::onBtnGroupJoin()
 
 void FSFloaterSearch::onBtnTeleport()
 {
-    if (!mParcelGlobal.isExactlyZero())
+    bool has_target = !mParcelGlobal.isExactlyZero();
+#ifdef OPENSIM
+    const bool on_listed_grid = mDestination.isValid();
+    has_target |= on_listed_grid;
+#else
+    const bool on_listed_grid = false;
+#endif
+    if (has_target)
     {
-        gAgent.teleportViaLocation(mParcelGlobal);
-        LLFloaterWorldMap::getInstance()->trackLocation(mParcelGlobal);
+#ifdef OPENSIM
+        if (on_listed_grid)
+        {
+            hypergrid::teleportToDestination(mDestination);
+        }
+#endif
+        if (!on_listed_grid)
+        {
+            gAgent.teleportViaLocation(mParcelGlobal);
+            LLFloaterWorldMap::getInstance()->trackLocation(mParcelGlobal);
+        }
         /// <FS:CR> What should we do when when we teleport? The default (1) is to close the floater,
         /// the user may elect to minimize the floater (2), or to do nothing (any other setting)
         static LLCachedControl<U32> teleport_action(gSavedSettings, "FSLegacySearchActionOnTeleport");
@@ -756,6 +799,13 @@ void FSFloaterSearch::onBtnTeleport()
 
 void FSFloaterSearch::onBtnMap()
 {
+#ifdef OPENSIM
+    if (mDestination.isValid())
+    {
+        hypergrid::showDestinationOnMap(mDestination);
+        return;
+    }
+#endif
     if (!mParcelGlobal.isExactlyZero())
     {
         LLFloaterWorldMap::getInstance()->trackLocation(mParcelGlobal);

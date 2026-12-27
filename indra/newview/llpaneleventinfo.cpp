@@ -39,6 +39,9 @@
 #include "lltrans.h"
 #include "llworldmap.h"
 #include "llworldmapmessage.h"
+#ifdef OPENSIM // <FS> Events on other grids
+#include "fsworldmapmessage.h"
+#endif // </FS>
 
 static LLPanelInjector<LLPanelEventInfo> t_panel_event_info("panel_event_info");
 
@@ -131,6 +134,13 @@ bool LLPanelEventInfo::processEventInfoReply(LLEventInfo event)
 
     // <FS:Ansariel> OpenSim compatibility
     // mTBLocation->setText(LLSLURL(event.mSimName, event.mPosGlobal).getSLURLString());
+#ifdef OPENSIM
+    if (event.mDestination.isValid())
+    {
+        mTBLocation->setText(event.mDestination.getHopURL());
+    }
+    else
+#endif
     if (LLSimInfo* sim_info = LLWorldMap::getInstance()->simInfoFromPosGlobal(event.mPosGlobal))
     {
         mTBLocation->setText(LLSLURL(event.mSimName, sim_info->getGlobalOrigin(), event.mPosGlobal).getSLURLString());
@@ -190,6 +200,13 @@ bool LLPanelEventInfo::processEventInfoReply(LLEventInfo event)
 
 void LLPanelEventInfo::onClickTeleport()
 {
+#ifdef OPENSIM // <FS> Events on other grids
+    if (mEventInfo.mDestination.isValid())
+    {
+        hypergrid::teleportToDestination(mEventInfo.mDestination);
+        return;
+    }
+#endif // </FS>
     LLFloaterWorldMap* world_map = LLFloaterWorldMap::getInstance();
     if (world_map)
     {
@@ -200,6 +217,13 @@ void LLPanelEventInfo::onClickTeleport()
 
 void LLPanelEventInfo::onClickMap()
 {
+#ifdef OPENSIM // <FS> Events on other grids
+    if (mEventInfo.mDestination.isValid())
+    {
+        hypergrid::showDestinationOnMap(mEventInfo.mDestination);
+        return;
+    }
+#endif // </FS>
     LLFloaterWorldMap* world_map = LLFloaterWorldMap::getInstance();
     if (world_map)
     {

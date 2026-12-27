@@ -41,6 +41,9 @@
 #include "llsearchcombobox.h"
 #include "llscrolllistctrl.h"
 #include "lltabcontainer.h"
+#ifdef OPENSIM
+#include "fshypergriddestination.h"
+#endif
 
 class FSSearchRemoteParcelInfoObserver;
 class LLAvatarPropertiesObserver;
@@ -355,6 +358,9 @@ private:
     void onClose(bool app_quitting) override;
     const LLUUID& getSelectedID() const { return mSelectedID; }
     LLVector3d  mParcelGlobal;
+#ifdef OPENSIM
+    hypergrid::Destination mDestination; // set if the selected event is listed with its grid
+#endif
     LLUUID      mSelectedID;
     U32         mEventID;
     bool        mHasSelection;

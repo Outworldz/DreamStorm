@@ -42,6 +42,10 @@
 #include "llagent.h"
 #include "llworldmap.h" // grid_to_region_handle
 #include "fsgridhandler.h"
+#include "llfloaterreg.h"
+#include "llfloaterworldmap.h"
+#include "llnotificationsutil.h"
+#include "llregionhandle.h"
 #include "llworldmapmessage.h"
 #include "message.h"
 #include <regex>
@@ -210,5 +214,54 @@ bool hypergrid::processExactNamedRegionResponse(LLMessageSystem* msg, U32 agent_
         return true;
     }
     return false;
+}
+
+static void resolveDestination(const hypergrid::Destination& dest, bool teleport_now)
+{
+    if (!dest.isValid())
+    {
+        return;
+    }
+
+    hypergrid::sendExactNamedRegionRequest(dest.getRegionAddress(),
+        [dest](U64 region_handle, const std::string&, const LLUUID&, bool teleport)
+        {
+            // If the grid or region can't be reached, OpenSim only returns the closing block. It
+            // carries the requested name and handle 0, so without this check we would go to 0,0.
+            if (region_handle == 0)
+            {
+                LL_WARNS("GridManager") << "Could not resolve " << dest.getRegionAddress() << LL_ENDL;
+                LLSD args;
+                args["REGION"] = dest.mRegion;
+                args["GRID"] = dest.mGrid;
+                LLNotificationsUtil::add("FSHypergridDestinationNotFound", args);
+                return;
+            }
+
+            const LLVector3d pos_global = from_region_handle(region_handle) + LLVector3d(dest.mPosition);
+            if (teleport)
+            {
+                gAgent.teleportViaLocation(pos_global);
+            }
+            if (LLFloaterWorldMap* world_map = LLFloaterWorldMap::getInstance())
+            {
+                world_map->trackLocation(pos_global);
+            }
+            if (!teleport)
+            {
+                LLFloaterReg::showInstance("world_map", "center");
+            }
+        },
+        dest.getHopURL(), teleport_now);
+}
+
+void hypergrid::teleportToDestination(const Destination& dest)
+{
+    resolveDestination(dest, true);
+}
+
+void hypergrid::showDestinationOnMap(const Destination& dest)
+{
+    resolveDestination(dest, false);
 }
 #endif

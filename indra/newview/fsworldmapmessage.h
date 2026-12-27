@@ -30,6 +30,7 @@
 
 #ifdef OPENSIM
 
+#include "fshypergriddestination.h"
 #include <stdtypes.h>
 #include <functional>
 #include <string>
@@ -44,6 +45,10 @@ namespace hypergrid
 
     bool sendExactNamedRegionRequest(const std::string& region_name, const url_callback_t& callback, const std::string& callback_url, bool teleport);
     bool processExactNamedRegionResponse(LLMessageSystem* msg, U32 agent_flags);
+
+    // Resolves the address through the current region, then teleports there or shows it on the world map
+    void teleportToDestination(const Destination& dest);
+    void showDestinationOnMap(const Destination& dest);
 }
 #endif
 #endif // FS_WORLDMAPMESSAGE_H
