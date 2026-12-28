@@ -82,6 +82,8 @@ namespace tut
     void hgdestination_object::test<4>()
     {
         set_test_name("the address line is left out of the text");
+        ensure_equals("readable", hypergrid::parseEventDestination("Play the game!\nthree.example.net:8002%20DreamGrid%20Physx%20Sandbox/301/377/46").getDisplayText(),
+            "DreamGrid Physx Sandbox @ three.example.net:8002 (301, 377, 46)");
         using hypergrid::removeAddressLine;
         ensure_equals("last line", removeAddressLine("Dance!\nAll night\n\nexample.com:8002%20A/1/2/3\r\n"), "Dance!\nAll night");
         ensure_equals("only line", removeAddressLine("example.com:8002%20A/1/2/3"), "");

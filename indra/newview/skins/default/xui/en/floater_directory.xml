@@ -148,6 +148,16 @@
      class="panel_event_info"
      filename="panel_event_info.xml"
      width="425" />
+    <panel
+     top="70"
+     follows="bottom|right|top"
+     height="480"
+     left="345"
+     visible="false"
+     name="panel_search_place"
+     class="panel_search_place"
+     filename="panel_search_place.xml"
+     width="425" />
     <button
      follows="bottom|right"
      height="20"

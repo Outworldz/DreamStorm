@@ -50,6 +50,9 @@
 #include "lfsimfeaturehandler.h"
 #include "llviewernetwork.h"
 // </FS:TJ>
+#ifdef OPENSIM // <FS> Places on other grids
+#include "fspanelsearchplace.h"
+#endif // </FS>
 
 LLFloaterDirectory::LLFloaterDirectory(const std::string& name)
 :   LLFloater(name),
@@ -96,6 +99,9 @@ bool LLFloaterDirectory::postBuild()
     mPanelClassifiedp = findChild<LLPanelClassifiedInfo>("panel_classified_info");
     mPanelClassifiedp->setBackgroundVisible(false);
     mPanelEventp = findChild<LLPanelEventInfo>("panel_event_info");
+#ifdef OPENSIM // <FS> Places on other grids
+    mPanelSearchPlacep = findChild<FSPanelSearchPlace>("panel_search_place");
+#endif // </FS>
 
     // <FS:Ansariel> Add "open profile" button
     mOpenProfileBtn = getChild<LLButton>("open_profile_btn");
@@ -182,6 +188,9 @@ void LLFloaterDirectory::hideAllDetailPanels()
     if (mPanelPlacep) mPanelPlacep->setVisible(false);
     if (mPanelClassifiedp) mPanelClassifiedp->setVisible(false);
     if (mPanelEventp) mPanelEventp->setVisible(false);
+#ifdef OPENSIM // <FS> Places on other grids
+    if (mPanelSearchPlacep) mPanelSearchPlacep->setVisible(false);
+#endif // </FS>
 
     mOpenProfileBtn->setVisible(false); // <FS:Ansariel> Add "open profile" button
 }

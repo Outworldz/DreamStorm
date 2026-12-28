@@ -67,9 +67,8 @@
 #include "llworldmapmessage.h"
 #include "message.h"
 #ifdef OPENSIM
+#include "fspanelsearchplace.h"
 #include "fsworldmapmessage.h"
-#include "llcorehttputil.h"
-#include "llcoros.h"
 #include "llviewertexture.h"
 #endif
 #include <boost/tokenizer.hpp>
@@ -482,39 +481,16 @@ void FSFloaterSearch::onSelectedEvent(const S32 selected_event)
 }
 
 #ifdef OPENSIM
-std::string FSFloaterSearch::getDestinationText() const
-{
-    return llformat("%s @ %s (%d, %d, %d)", mDestination.mRegion.c_str(), mDestination.mGrid.c_str(),
-        (S32)mDestination.mPosition.mV[VX], (S32)mDestination.mPosition.mV[VY], (S32)mDestination.mPosition.mV[VZ]);
-}
-
 void FSFloaterSearch::requestPlaceInfo(const std::string& url, const std::string& name)
 {
-    LLCoros::instance().launch("FSFloaterSearch::requestPlaceInfo",
-        [handle = getDerivedHandle<FSFloaterSearch>(), serial = mSelectionSerial, url, name]()
+    hypergrid::requestPlaceInfo(url,
+        [handle = getDerivedHandle<FSFloaterSearch>(), serial = mSelectionSerial, name](const LLSD& place, S32 http_status)
         {
-            constexpr U32 PLACE_INFO_TIMEOUT = 15; // seconds
-
-            LLCoreHttpUtil::HttpCoroutineAdapter adapter("FSPlaceInfo", LLCore::HttpRequest::DEFAULT_POLICY_ID);
-            LLCore::HttpRequest::ptr_t request = std::make_shared<LLCore::HttpRequest>();
-            LLCore::HttpOptions::ptr_t options = std::make_shared<LLCore::HttpOptions>();
-            options->setTimeout(PLACE_INFO_TIMEOUT);
-            options->setTransferTimeout(PLACE_INFO_TIMEOUT);
-            options->setRetries(0);
-
-            const LLSD result = adapter.getJsonAndSuspend(request, url, options);
-            const LLCore::HttpStatus status = LLCoreHttpUtil::HttpCoroutineAdapter::getStatusFromLLSD(
-                result[LLCoreHttpUtil::HttpCoroutineAdapter::HTTP_RESULTS]);
-
             // The window may be closed by now, or something else selected
             FSFloaterSearch* self = handle.get();
             if (self && self->mSelectionSerial == serial)
             {
-                if (!status)
-                {
-                    LL_WARNS("Search") << "No place details: " << status.toTerseString() << " " << status.toString() << LL_ENDL;
-                }
-                self->displayPlaceInfo(status ? result : LLSD(), status.getType(), name);
+                self->displayPlaceInfo(place, http_status, name);
             }
         });
 }
@@ -543,7 +519,7 @@ void FSFloaterSearch::displayPlaceInfo(const LLSD& place, S32 http_status, const
 
     LLStringUtil::format_map_t map;
     map["DWELL"] = llformat("%.0f", place["dwell"].asReal());
-    map["LOCATION"] = getDestinationText();
+    map["LOCATION"] = mDestination.getDisplayText();
     mDetailTitle->setValue(place["name"].asString());
     mDetailDesc->setValue(place["description"].asString());
     mDetailAux1->setValue(getString("string.traffic", map));
@@ -551,16 +527,10 @@ void FSFloaterSearch::displayPlaceInfo(const LLSD& place, S32 http_status, const
     childSetVisible("teleport_btn", true);
     childSetVisible("map_btn", true);
 
-    // The parcel picture is an asset of the other grid, which this region can't deliver. The other
-    // region serves its own map as a JPEG. The address must end in .jpg, that selects the decoder.
-    const std::string map_url = place["mapimage"].asString();
-    if (LLStringUtil::startsWith(map_url, "http://") || LLStringUtil::startsWith(map_url, "https://"))
+    mRegionMap = hypergrid::getPlaceMap(place);
+    if (mRegionMap.notNull())
     {
-        mRegionMap = LLViewerTextureManager::getFetchedTextureFromUrl(map_url, FTT_MAP_TILE, true, LLGLTexture::BOOST_PREVIEW, LLViewerTexture::LOD_TEXTURE);
-        if (mRegionMap.notNull())
-        {
-            mDetailSnapshotParcel->setValue(mRegionMap->getID());
-        }
+        mDetailSnapshotParcel->setValue(mRegionMap->getID());
     }
 }
 #endif
@@ -698,7 +668,7 @@ void FSFloaterSearch::displayClassifiedDetails(LLAvatarClassifiedInfo*& c_info)
         mDestination = LLGridManager::instance().isInOpenSim() ? hypergrid::parseEventDestination(c_info->description) : hypergrid::Destination();
         if (mDestination.isValid())
         {
-            map["LOCATION"] = getDestinationText();
+            map["LOCATION"] = mDestination.getDisplayText();
             mDetailDesc->setValue(hypergrid::removeAddressLine(c_info->description));
             mDetailLocation->setValue(getString("string.location", map));
         }
@@ -740,7 +710,7 @@ bool FSFloaterSearch::displayEventDetails(LLEventInfo event)
     mDestination = event.mDestination;
     if (mDestination.isValid())
     {
-        map["LOCATION"] = getDestinationText();
+        map["LOCATION"] = mDestination.getDisplayText();
         event.mDesc = hypergrid::removeAddressLine(event.mDesc);
     }
 #endif

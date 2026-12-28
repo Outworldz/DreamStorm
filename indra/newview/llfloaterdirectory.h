@@ -53,6 +53,7 @@ class LLPanelEventInfo;
 class LLPanelGroup;
 class LLPanelPlaces;
 class LLPanelClassifiedInfo;
+class FSPanelSearchPlace; // <FS/> Places on other grids
 
 class LLButton;
 class LLTabContainer;
@@ -78,6 +79,7 @@ public:
     LLPanelGroup* mPanelGroupp;
     LLPanelPlaces* mPanelPlacep;
     LLPanelClassifiedInfo* mPanelClassifiedp;
+    FSPanelSearchPlace* mPanelSearchPlacep{ nullptr }; // <FS/> Places on other grids
 
     // <FS:Ansariel> Add "open profile" button
     LLButton* mOpenProfileBtn;

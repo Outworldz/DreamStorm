@@ -35,6 +35,7 @@
 #include "llfloater.h"
 #include "llpanel.h"
 #include "llrect.h"
+#include "fshypergriddestination.h" // <FS/> Ads from other grids
 
 class LLScrollContainer;
 class LLTextureCtrl;
@@ -150,6 +151,7 @@ private:
     std::string mSimName;
     bool mFromSearch;
     bool mInfoLoaded;
+    hypergrid::Destination mDestination; // <FS/> Set if the ad is listed with its grid
 
     LLScrollContainer*      mScrollContainer;
     LLPanel*                mScrollingPanel;

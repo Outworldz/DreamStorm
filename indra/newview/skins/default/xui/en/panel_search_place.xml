@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes" ?>
+<panel
+ border="false"
+ follows="all"
+ height="480"
+ layout="topleft"
+ left="0"
+ name="panel_search_place"
+ top="0"
+ width="425">
+    <panel.string name="place_not_found">
+        This place is no longer listed, or its region is offline.
+    </panel.string>
+    <panel.string name="place_no_answer">
+        The search service did not answer. Please try again later.
+    </panel.string>
+    <panel.string name="rating_general">
+        General
+    </panel.string>
+    <panel.string name="rating_moderate">
+        Moderate
+    </panel.string>
+    <panel.string name="rating_adult">
+        Adult
+    </panel.string>
+    <texture_picker
+     allow_no_texture="true"
+     enabled="false"
+     fallback_image="default_land_picture.j2c"
+     follows="top|left"
+     height="220"
+     layout="topleft"
+     left="20"
+     name="place_snapshot"
+     top="4"
+     width="200" />
+    <text
+     follows="top|left|right"
+     font="SansSerifBig"
+     height="18"
+     layout="topleft"
+     left="20"
+     name="place_name"
+     top_pad="4"
+     use_ellipses="true"
+     width="395" />
+    <text
+     follows="top|left"
+     font.style="BOLD"
+     height="16"
+     layout="topleft"
+     left="20"
+     name="place_location_label"
+     top_pad="6"
+     value="Location:"
+     width="95" />
+    <text
+     follows="top|left|right"
+     height="32"
+     layout="topleft"
+     left="120"
+     name="place_location"
+     top_delta="0"
+     width="295"
+     word_wrap="true" />
+    <text
+     follows="top|left"
+     font.style="BOLD"
+     height="16"
+     layout="topleft"
+     left="20"
+     name="place_rating_label"
+     top_pad="6"
+     value="Rating:"
+     width="95" />
+    <text
+     follows="top|left|right"
+     height="16"
+     layout="topleft"
+     left="120"
+     name="place_rating"
+     top_delta="0"
+     width="295"
+     word_wrap="true" />
+    <text
+     follows="top|left"
+     font.style="BOLD"
+     height="16"
+     layout="topleft"
+     left="20"
+     name="place_traffic_label"
+     top_pad="6"
+     value="Traffic:"
+     width="95" />
+    <text
+     follows="top|left|right"
+     height="16"
+     layout="topleft"
+     left="120"
+     name="place_traffic"
+     top_delta="0"
+     width="295"
+     word_wrap="true" />
+    <text_editor
+     bg_visible="false"
+     follows="all"
+     h_pad="0"
+     height="105"
+     layout="topleft"
+     left="20"
+     max_length="4096"
+     name="place_desc"
+     read_only="true"
+     top_pad="8"
+     width="395"
+     word_wrap="true" />
+    <button
+     follows="left|bottom"
+     height="20"
+     label="Teleport"
+     layout="topleft"
+     left="20"
+     name="teleport_btn"
+     top="456"
+     width="130" />
+    <button
+     follows="left|bottom"
+     height="20"
+     label="Show on Map"
+     layout="topleft"
+     left="155"
+     name="map_btn"
+     top="456"
+     width="130" />
+</panel>

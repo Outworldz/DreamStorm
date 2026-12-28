@@ -194,6 +194,7 @@ set(viewer_SOURCE_FILES
     fsslurlcommand.cpp
     fstoolhudmove.cpp
     fsvirtualtrackpad.cpp
+    fspanelsearchplace.cpp
     fsworldmapmessage.cpp
     lggbeamcolormapfloater.cpp
     lggbeammapfloater.cpp
@@ -1040,6 +1041,7 @@ set(viewer_HEADER_FILES
     fsjointpose.h
     fsgridhandler.h
     fshypergriddestination.h
+    fspanelsearchplace.h
     fskeywords.h
     fslslbridge.h
     fslslbridgerequest.h

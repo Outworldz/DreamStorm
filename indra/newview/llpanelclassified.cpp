@@ -45,6 +45,10 @@
 #include "llviewerregion.h"
 #include "llscrollcontainer.h"
 #include "llcorehttputil.h"
+#ifdef OPENSIM // <FS> Ads from other grids
+#include "fsworldmapmessage.h"
+#include "llviewernetwork.h"
+#endif // </FS>
 
 //static
 LLPanelClassifiedInfo::panel_list_t LLPanelClassifiedInfo::sAllPanels;
@@ -105,7 +109,9 @@ LLPanelClassifiedInfo::~LLPanelClassifiedInfo()
 {
     sAllPanels.remove(this);
 
-    if (getAvatarId().notNull())
+    // <FS> Opened from search it listens without an avatar id
+    //if (getAvatarId().notNull())
+    // </FS>
     {
         LLAvatarPropertiesProcessor::getInstance()->removeObserver(getAvatarId(), this);
     }
@@ -161,7 +167,9 @@ void LLPanelClassifiedInfo::onOpen(const LLSD& key)
         return;
     }
 
-    if(getAvatarId().notNull())
+    // <FS> Opened from search it listens without an avatar id
+    //if(getAvatarId().notNull())
+    // </FS>
     {
         LLAvatarPropertiesProcessor::getInstance()->removeObserver(getAvatarId(), this);
     }
@@ -238,6 +246,14 @@ void LLPanelClassifiedInfo::processProperties(void* data, EAvatarProcessorType t
             setSimName(c_info->sim_name);
 
             setClassifiedLocation(createLocationText(c_info->parcel_name, c_info->sim_name, c_info->pos_global));
+#ifdef OPENSIM // <FS> An ad from another grid has its address in the last line. The position means nothing here.
+            mDestination = LLGridManager::instance().isInOpenSim() ? hypergrid::parseEventDestination(c_info->description) : hypergrid::Destination();
+            if (mDestination.isValid())
+            {
+                setDescription(hypergrid::removeAddressLine(c_info->description));
+                setClassifiedLocation(mDestination.getDisplayText());
+            }
+#endif // </FS>
             getChild<LLUICtrl>("category")->setValue(LLClassifiedInfo::sCategories[c_info->category]);
 
             static std::string mature_str = getString("type_mature");
@@ -263,6 +279,12 @@ void LLPanelClassifiedInfo::processProperties(void* data, EAvatarProcessorType t
 
             setInfoLoaded(true);
 
+#ifdef OPENSIM // <FS> Both the profile and the search service can answer, and only the latter knows the grid
+            if (fromSearch() && LLGridManager::instance().isInOpenSim() && !mDestination.isValid())
+            {
+                return;
+            }
+#endif // </FS>
             LLAvatarPropertiesProcessor::getInstance()->removeObserver(getAvatarId(), this);
         }
     }
@@ -288,6 +310,7 @@ void LLPanelClassifiedInfo::resetData()
     setParcelId(LLUUID::null);
     setSimName(LLStringUtil::null);
     setFromSearch(false);
+    mDestination = {}; // <FS/> Ads from other grids
 
     // reset click stats
     mTeleportClicksOld  = 0;
@@ -563,12 +586,27 @@ void LLPanelClassifiedInfo::sendClickMessage(const std::string& type)
 void LLPanelClassifiedInfo::onMapClick()
 {
     sendClickMessage("map");
+#ifdef OPENSIM // <FS> Ads from other grids
+    if (mDestination.isValid())
+    {
+        hypergrid::showDestinationOnMap(mDestination);
+        return;
+    }
+#endif // </FS>
     LLFloaterWorldMap::getInstance()->trackLocation(getPosGlobal());
     LLFloaterReg::showInstance("world_map", "center");
 }
 
 void LLPanelClassifiedInfo::onTeleportClick()
 {
+#ifdef OPENSIM // <FS> Ads from other grids
+    if (mDestination.isValid())
+    {
+        sendClickMessage("teleport");
+        hypergrid::teleportToDestination(mDestination);
+        return;
+    }
+#endif // </FS>
     if (!getPosGlobal().isExactlyZero())
     {
         sendClickMessage("teleport");

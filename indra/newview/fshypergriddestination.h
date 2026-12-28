@@ -49,6 +49,13 @@ namespace hypergrid
         // The form OpenSim resolves in a map name request
         std::string getRegionAddress() const { return mGrid + ":" + mRegion; }
 
+        // For people to read
+        std::string getDisplayText() const
+        {
+            return llformat("%s @ %s (%d, %d, %d)", mRegion.c_str(), mGrid.c_str(),
+                (S32)mPosition.mV[VX], (S32)mPosition.mV[VY], (S32)mPosition.mV[VZ]);
+        }
+
         std::string getHopURL() const
         {
             return "hop://" + mGrid + "/" + LLURI::escape(mRegion) +

@@ -365,7 +365,6 @@ private:
 
     void requestPlaceInfo(const std::string& url, const std::string& name);
     void displayPlaceInfo(const LLSD& place, S32 http_status, const std::string& name);
-    std::string getDestinationText() const;
 #endif
     LLUUID      mSelectedID;
     U32         mEventID{ 0 };

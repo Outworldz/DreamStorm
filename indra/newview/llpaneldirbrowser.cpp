@@ -61,6 +61,11 @@
 #include "llpaneleventinfo.h"
 
 #include "fsfloatersearch.h"
+#ifdef OPENSIM // <FS> Places on other grids
+#include "fspanelsearchplace.h"
+#include "lfsimfeaturehandler.h"
+#include "llviewernetwork.h"
+#endif // </FS>
 
 std::map<LLUUID, LLPanelDirBrowser*> gDirBrowserInstances;
 
@@ -360,6 +365,19 @@ void LLPanelDirBrowser::showDetailPanel(S32 type, LLSD id)
     case PLACE_CODE:
     case FOR_SALE_CODE:
     case AUCTION_CODE:
+#ifdef OPENSIM // <FS> Places on other grids: the region only knows the parcels of its own grid
+        if (mFloaterDirectory && mFloaterDirectory->mPanelSearchPlacep && LLGridManager::instance().isInOpenSim())
+        {
+            const std::string name = mResultsContents[id.asString()]["name"].asString();
+            const std::string url = hypergrid::getPlaceInfoURL(LFSimFeatureHandler::instance().searchURL(), id.asString(), name);
+            if (!url.empty())
+            {
+                mFloaterDirectory->mPanelSearchPlacep->setVisible(true);
+                mFloaterDirectory->mPanelSearchPlacep->showPlace(url, name);
+                break;
+            }
+        }
+#endif // </FS>
         if (mFloaterDirectory && mFloaterDirectory->mPanelPlacep)
         {
             mFloaterDirectory->mPanelPlacep->setVisible(true);
