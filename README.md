@@ -72,7 +72,7 @@ The Outworldz search lists places, land, events and classified ads from many Ope
 - **Classified ads:** an ad from another grid shows which grid and region it is on, and **Teleport** and **Map** take you there.
 - **Web tab:** `hop://` links on web pages work when you click them, even links that name only a grid.
 
-**For grid owners:** DreamGrid can share your grid's classified ads with the Outworldz search, so people on other grids can find them. This is new, is part of the next DreamGrid beta, and has not been tested in-world yet. It needs Outworldz search and publicity turned on. New and changed ads are sent within about 5 minutes while the grid is running, and the ads are withdrawn if you turn either one off.
+**For grid owners:** DreamGrid can share your grid's classified ads with the Outworldz search, so people on other grids can find them. This is new and is part of the next DreamGrid beta. It needs Outworldz search and publicity turned on. New and changed ads are sent within about 5 minutes while the grid is running, and the ads are withdrawn if you turn either one off.
 
 ### What changed from Firestorm
 
