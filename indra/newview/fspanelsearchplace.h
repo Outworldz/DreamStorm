@@ -60,7 +60,7 @@ public:
 
 private:
     void displayPlace(const LLSD& place, S32 http_status);
-    void clear();
+    void clear() override;
 
     LLTextureCtrl*                      mSnapshot{ nullptr };
     hypergrid::Destination              mDestination;
