@@ -208,6 +208,9 @@ public:
 
     LLViewerTexture *getDefaultWaterTexture();
     void updateWaterObjects();
+    // <FS:Outworldz> Sea waves: the water that fills empty grid squares
+    const std::list<LLPointer<LLVOWater> >& getHoleWaterObjects() const { return mHoleWaterObjects; }
+    // </FS:Outworldz>
 
     void waterHeightRegionInfo(std::string const& sim_name, F32 water_height);
     void shiftRegions(const LLVector3& offset);

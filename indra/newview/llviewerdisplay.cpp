@@ -83,6 +83,7 @@
 #include "llviewerwindow.h"
 #include "llvoavatarself.h"
 #include "llvograss.h"
+#include "llvowater.h" // <FS:Outworldz/> sea waves
 #include "llworld.h"
 #include "pipeline.h"
 
@@ -912,6 +913,7 @@ void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
             const F32 max_geom_update_time = 0.005f*10.f*gFrameIntervalSeconds.value(); // 50 ms/second update time
             gPipeline.createObjects(max_geom_update_time);
             gPipeline.processPartitionQ();
+            LLVOWater::updateFineMeshes(); // <FS:Outworldz/> sea waves
             gPipeline.updateGeom(max_geom_update_time);
             stop_glerror();
         }

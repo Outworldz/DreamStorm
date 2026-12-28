@@ -41,7 +41,9 @@
 #include "llworld.h"
 #include "pipeline.h"
 #include "llspatialpartition.h"
-// <FS:Outworldz> Sea waves: live changes by generic message
+// <FS:Outworldz> Sea waves: live changes by generic message, and the mesh
+#include "fswatermesh.h"
+#include "llagent.h"
 #include "lldate.h"
 #include "lldispatcher.h"
 #include "llviewergenericmessage.h"
@@ -144,7 +146,19 @@ bool LLVOWater::updateGeometry(LLDrawable *drawable)
     const LLVector3 centre = getPositionAgent();
     const F32 region_half = getRegion() ? getRegion()->getWidth() * 0.5f : 128.f;
     const bool near_agent = llabs(centre.mV[VX] - region_half) < 1024.f && llabs(centre.mV[VY] - region_half) < 1024.f;
-    if (!mIsEdgePatch && near_agent && LLPipeline::sRenderTransparentWater && LLWaterWaves::useWaveMesh(getRegion()))
+    const bool wave_mesh = !mIsEdgePatch && near_agent && LLPipeline::sRenderTransparentWater && LLWaterWaves::useWaveMesh(getRegion());
+    static LLCachedControl<bool> fine_mesh(gSavedSettings, "FSWaterFineMesh", true);
+    if (wave_mesh && fine_mesh)
+    {
+        return updateFineWaveGeometry(drawable);
+    }
+    mFineLayout = 0;
+    if (drawable->getNumFaces() > 1)
+    {
+        // The fine mesh had several; everything below uses only the first.
+        drawable->setNumFaces(1, (LLDrawPoolWater*)gPipeline.getPool(LLDrawPool::POOL_WATER), LLWorld::getInstance()->getDefaultWaterTexture());
+    }
+    if (wave_mesh)
     {
         return updateWaveGeometry(face);
     }
@@ -528,6 +542,128 @@ void LLWaterWaves::getUniforms(const LLVector3d& agent_origin, F64 unix_time,
               - mOmega[i] * unix_time + WAVE_PHASE[i];
         phase[i] = (F32)fmod(p, 2.0 * WAVE_PI);
     }
+}
+
+namespace
+{
+    watermesh::Focus sFineFocus = { 0.0, 0.0, 0.0 };    // where the camera was when the fine meshes were laid out
+
+    // A water object's south-west corner in grid-wide metres.
+    LLVector3d waterCorner(const LLVOWater& water)
+    {
+        return water.getPositionGlobal() - LLVector3d(water.getScale() * 0.5f);
+    }
+}
+
+void LLVOWater::updateFineMeshes()
+{
+    LLViewerRegion* agent_region = gAgent.getRegion();
+    if (!agent_region)
+    {
+        return;
+    }
+    static LLCachedControl<bool> fine_mesh(gSavedSettings, "FSWaterFineMesh", true);
+    static bool was_fine = fine_mesh;
+    const LLVector3 eye = LLViewerCamera::getInstance()->getOrigin();
+    const LLVector3d eye_global = gAgent.getPosGlobalFromAgent(eye);
+    const watermesh::Focus focus = { eye_global.mdV[VX], eye_global.mdV[VY], eye.mV[VZ] - agent_region->getWaterHeight() };
+
+    if (was_fine != fine_mesh)
+    {
+        was_fine = fine_mesh;
+        sFineFocus = focus;
+        rebuildWater();
+        return;
+    }
+    if (!fine_mesh || !watermesh::moved(sFineFocus, focus))
+    {
+        return;
+    }
+    // All water moves to the new focus together, so the edges between regions keep matching.
+    sFineFocus = focus;
+    const auto check = [](LLVOWater* waterp)
+    {
+        if (!waterp || !waterp->mFineLayout || waterp->mDrawable.isNull())
+        {
+            return;
+        }
+        const LLVector3d corner = waterCorner(*waterp);
+        const LLVector3& scale = waterp->getScale();
+        if (watermesh::layout(corner.mdV[VX], corner.mdV[VY], (S32)llround(scale.mV[VX]), (S32)llround(scale.mV[VY]), sFineFocus) != waterp->mFineLayout)
+        {
+            gPipeline.markRebuild(waterp->mDrawable, LLDrawable::REBUILD_ALL);
+        }
+    };
+    for (LLViewerRegion* regionp : LLWorld::getInstance()->getRegionList())
+    {
+        check(regionp ? regionp->getLand().getWaterObj() : nullptr);
+    }
+    for (const LLPointer<LLVOWater>& waterp : LLWorld::getInstance()->getHoleWaterObjects())
+    {
+        check(waterp.get());
+    }
+}
+
+bool LLVOWater::updateFineWaveGeometry(LLDrawable* drawable)
+{
+    const LLVector3& scale = getScale();
+    const LLVector3d corner_global = waterCorner(*this);
+    const S32 width_x = (S32)llround(scale.mV[VX]);
+    const S32 width_y = (S32)llround(scale.mV[VY]);
+    const std::vector<watermesh::Part> parts = watermesh::build(corner_global.mdV[VX], corner_global.mdV[VY], width_x, width_y, sFineFocus);
+    mFineLayout = watermesh::layout(corner_global.mdV[VX], corner_global.mdV[VY], width_x, width_y, sFineFocus);
+
+    drawable->setNumFaces((S32)parts.size(), (LLDrawPoolWater*)gPipeline.getPool(LLDrawPool::POOL_WATER), LLWorld::getInstance()->getDefaultWaterTexture());
+
+    // Hole water sits 256 m up with a 512 m height; the surface is its bottom.
+    const LLVector3 corner = getPositionAgent() - scale * 0.5f;
+    const LLVector3 normal(0.f, 0.f, 1.f);
+
+    for (size_t n = 0; n < parts.size(); n++)
+    {
+        const watermesh::Part& part = parts[n];
+        LLFace* face = drawable->getFace((S32)n);
+        face->setSize((S32)part.vertices.size(), (S32)part.indices.size());
+        face->setIndicesIndex(0);
+        face->setGeomIndex(0);
+        face->mCenterAgent = getPositionAgent();
+        face->mCenterLocal = getPositionAgent();
+
+        LLVertexBuffer* buff = face->getVertexBuffer();
+        if (!buff ||
+            buff->getNumIndices() != face->getIndicesCount() ||
+            buff->getNumVerts() != face->getGeomCount())
+        {
+            buff = new LLVertexBuffer(LLDrawPoolWater::VERTEX_DATA_MASK);
+            if (!buff->allocateBuffer(face->getGeomCount(), face->getIndicesCount()))
+            {
+                LL_WARNS() << "Failed to allocate Vertex Buffer for fine wave water, "
+                    << face->getGeomCount() << " vertices and "
+                    << face->getIndicesCount() << " indices" << LL_ENDL;
+            }
+            face->setVertexBuffer(buff);
+        }
+
+        LLStrider<LLVector3> verticesp, normalsp;
+        LLStrider<LLVector2> texCoordsp;
+        LLStrider<U16> indicesp;
+        face->getGeometry(verticesp, normalsp, texCoordsp, indicesp);
+        for (const watermesh::Vertex& v : part.vertices)
+        {
+            *verticesp++  = LLVector3(corner.mV[VX] + v.x, corner.mV[VY] + v.y, corner.mV[VZ]);
+            *texCoordsp++ = LLVector2(v.x / scale.mV[VX], v.y / scale.mV[VY]);
+            *normalsp++   = normal;
+        }
+        for (uint16_t index : part.indices)
+        {
+            *indicesp++ = index;
+        }
+        buff->unmapBuffer();
+    }
+
+    mDrawable->movePartition();
+    LLPipeline::sCompiles++;
+    return true;
 }
 
 bool LLVOWater::updateWaveGeometry(LLFace* face)

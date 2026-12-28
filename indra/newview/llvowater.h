@@ -75,13 +75,21 @@ public:
     void setIsEdgePatch(const bool edge_patch);
     bool getIsEdgePatch() const { return mIsEdgePatch; }
 
+    // <FS:Outworldz> Sea waves: once a frame, before geometry updates. When the camera has
+    // moved far enough, rebuilds the water whose mesh would come out different.
+    static void updateFineMeshes();
+    // </FS:Outworldz>
+
 protected:
     // <FS:Outworldz> Sea waves: a vertex every few metres so the sea can move.
     bool updateWaveGeometry(LLFace* face);
+    // The same, but fine near the camera and coarse far away (fswatermesh.h).
+    bool updateFineWaveGeometry(LLDrawable* drawable);
     // </FS:Outworldz>
 
     bool mIsEdgePatch;
     S32  mRenderType;
+    U64  mFineLayout = 0; // <FS:Outworldz/> which fine sea mesh this water has; 0 = none
 };
 
 class LLVOVoidWater : public LLVOWater

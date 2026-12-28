@@ -856,6 +856,18 @@
     <integer>1</integer>
   </map>
 
+  <key>FSWaterFineMesh</key>
+  <map>
+    <key>Comment</key>
+    <string>Draw a moving sea with points close together near the camera and further apart far away. Off: the older even mesh</string>
+    <key>Persist</key>
+    <integer>1</integer>
+    <key>Type</key>
+    <string>Boolean</string>
+    <key>Value</key>
+    <integer>1</integer>
+  </map>
+
   <key>FSAllowEEPWaterDerender</key>
   <map>
     <key>Comment</key>

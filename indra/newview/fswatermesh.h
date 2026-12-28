@@ -95,41 +95,46 @@ namespace watermesh
     {
         const int cells = int(TILE_METRES / tile.size);
         const size_t first = part.vertices.size();
+        // Sized once and written straight in: this runs while the camera moves.
+        part.vertices.resize(first + size_t(cells + 1) * (cells + 1));
+        Vertex* vertex = part.vertices.data() + first;
         for (int y = 0; y <= cells; y++)
         {
             for (int x = 0; x <= cells; x++)
             {
-                part.vertices.push_back({ left + float(x * tile.size), bottom + float(y * tile.size) });
+                *vertex++ = { left + float(x * tile.size), bottom + float(y * tile.size) };
             }
         }
 
         // The point to use at x, y: on an edge, the nearest one before it that the neighbour has too.
+        const int south = int(tile.south / tile.size), north = int(tile.north / tile.size);
+        const int west = int(tile.west / tile.size), east = int(tile.east / tile.size);
         const auto point = [&](int x, int y)
         {
-            const auto shared = [&](int n, double edge)
-            {
-                const int step = int(edge / tile.size);
-                return n / step * step;
-            };
-            const int px = y == 0 ? shared(x, tile.south) : y == cells ? shared(x, tile.north) : x;
-            const int py = x == 0 ? shared(y, tile.west) : x == cells ? shared(y, tile.east) : y;
+            const int px = y == 0 ? x / south * south : y == cells ? x / north * north : x;
+            const int py = x == 0 ? y / west * west : x == cells ? y / east * east : y;
             return uint16_t(first + size_t(py) * (cells + 1) + px);
         };
 
+        const size_t first_index = part.indices.size();
+        part.indices.resize(first_index + size_t(cells) * cells * 6);
+        uint16_t* index = part.indices.data() + first_index;
         for (int y = 0; y < cells; y++)
         {
+            uint16_t sw = point(0, y), nw = point(0, y + 1);
             for (int x = 0; x < cells; x++)
             {
-                const uint16_t sw = point(x, y), se = point(x + 1, y), nw = point(x, y + 1), ne = point(x + 1, y + 1);
-                if (x == cells - 1 && y == cells - 1)
-                {
-                    // Both far edges pull points back here; the other diagonal keeps the triangles upright.
-                    part.indices.insert(part.indices.end(), { sw, se, ne, sw, ne, nw });
-                }
-                else
-                {
-                    part.indices.insert(part.indices.end(), { sw, se, nw, se, ne, nw });
-                }
+                const uint16_t se = point(x + 1, y), ne = point(x + 1, y + 1);
+                // In the last corner both far edges pull points back; the other diagonal keeps the triangles upright.
+                const bool corner = x == cells - 1 && y == cells - 1;
+                *index++ = sw;
+                *index++ = se;
+                *index++ = corner ? ne : nw;
+                *index++ = corner ? sw : se;
+                *index++ = ne;
+                *index++ = nw;
+                sw = se;
+                nw = ne;
             }
         }
     }
@@ -158,6 +163,8 @@ namespace watermesh
             if (parts.empty() || parts.back().vertices.size() + side * side > MAX_VERTICES)
             {
                 parts.emplace_back();
+                parts.back().vertices.reserve(MAX_VERTICES);
+                parts.back().indices.reserve(MAX_VERTICES * 6);
             }
             addTile(parts.back(), float(x * TILE_METRES), float(y * TILE_METRES), tile);
         });
