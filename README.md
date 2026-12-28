@@ -61,6 +61,19 @@ The settings are in Debug Settings (Advanced menu, Show Debug Settings, or Ctrl+
 
 With every setting at 0 or off, flexible prims draw exactly as in Firestorm. The flexi data sent by the simulator is unchanged.
 
+### Search across OpenSim grids
+
+*New since release 7.4.0.83532.*
+
+The Outworldz search lists places, land, events and classified ads from many OpenSim grids. DreamStorm can now show and visit results that are on another grid. Your grid must use the Outworldz search. In Second Life, search works as before.
+
+- **Places and Land Sales:** the details of a place on another grid now load instead of staying on "Loading...". You see its description, traffic, maturity rating and location, and the map of its region when the search service has one. If the place is gone or the search does not answer, DreamStorm says so.
+- **Events:** **Teleport** and **Map** go to the event on its own grid. If the grid or region can't be reached, you get a message instead of being sent to the wrong place.
+- **Classified ads:** an ad from another grid shows which grid and region it is on, and **Teleport** and **Map** take you there.
+- **Web tab:** `hop://` links on web pages work when you click them, even links that name only a grid.
+
+**For grid owners:** DreamGrid can share your grid's classified ads with the Outworldz search, so people on other grids can find them. This is new, is part of the next DreamGrid beta, and has not been tested in-world yet. It needs Outworldz search and publicity turned on. New and changed ads are sent within about 5 minutes while the grid is running, and the ads are withdrawn if you turn either one off.
+
 ### What changed from Firestorm
 
 All changes are marked `<FS:Outworldz>` in the code.
@@ -75,6 +88,12 @@ All changes are marked `<FS:Outworldz>` in the code.
 - `indra/newview/app_settings/settings.xml`: the `DSFlexi*` settings, and `DSWindSmoothing` / `DSWindTurbulence`.
 - `indra/newview/llwind.h`, `llwind.cpp`: gusty wind. On a region whose SimulatorFeatures carry `OpenSimExtras.WindGusts` (OpenSim's GustyWind plugin), the wind blends from one update to the next and gets a 1-3 Hz flutter, so flexis, cloth and particles swell and quiver in each gust. Without `WindGusts` the wind is read exactly as before.
 - `indra/newview/llviewerregion.cpp`: also reads `WindGusts` when the region's features arrive.
+- `indra/newview/fsfloatersearch.h`, `fsfloatersearch.cpp`: search details, region map, Teleport and Map for results on other OpenSim grids.
+- `indra/newview/fshypergriddestination.h` (new): reads the grid address from a search result. Its tests are in `indra/newview/tests/fshypergriddestination_test.cpp`.
+- `indra/newview/fsworldmapmessage.h`, `fsworldmapmessage.cpp`: finds a region on another grid, and says so if it can't be reached.
+- `indra/newview/lleventnotifier.h`, `lleventnotifier.cpp`, `llpaneleventinfo.cpp`: the same for events.
+- `indra/newview/llviewermedia.cpp`, `indra/media_plugins/cef/media_plugin_cef.cpp`: clickable `hop://` links on web pages.
+- `indra/newview/pipeline.cpp`: sun shadows no longer divide by zero when every shadow point lines up.
 
 ### Licence
 
@@ -84,7 +103,7 @@ Firestorm, and so this fork, is under the [GNU Lesser General Public License v2.
 - You may use, change and pass on this build under the same licence. If you pass on a changed copy, you must offer its source code too.
 - "Firestorm" is the name of the Phoenix Firestorm Project's viewer. This build uses the name only to say what it is based on. It is not made, checked or supported by the Firestorm team.
 - Second Life's [Third Party Viewer Policy](https://secondlife.com/corporate/third-party-viewers) applies if you take this viewer to Second Life. The wave changes do nothing there.
-- The Firestorm team asks that code used beyond personal use comes from an official release branch. This branch is based on Firestorm's development code (7.2.5 preview), so treat it as a test build.
+- The Firestorm team asks that code used beyond personal use comes from an official release branch. This branch is based on Firestorm's development code (7.4.x), so treat it as a test build.
 
 ### Patch for viewer developers
 
