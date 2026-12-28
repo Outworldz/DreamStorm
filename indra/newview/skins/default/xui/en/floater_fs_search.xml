@@ -21,6 +21,12 @@
 	<floater.string name="string.traffic">
 		Traffic: [DWELL]
 	</floater.string>
+	<floater.string name="string.place_not_found">
+		This place is no longer listed, or its region is offline.
+	</floater.string>
+	<floater.string name="string.place_no_answer">
+		The search service did not answer. Please try again later.
+	</floater.string>
 	<floater.string name="string.area">
 		Area: [AREA]
 	</floater.string>

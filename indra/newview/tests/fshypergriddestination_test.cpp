@@ -77,4 +77,46 @@ namespace tut
         }
         ensure("too long", !parseEventDestination("example.com:8002%20" + std::string(2000, 'a')).isValid());
     }
+
+    template<> template<>
+    void hgdestination_object::test<4>()
+    {
+        set_test_name("the address line is left out of the text");
+        using hypergrid::removeAddressLine;
+        ensure_equals("last line", removeAddressLine("Dance!\nAll night\n\nexample.com:8002%20A/1/2/3\r\n"), "Dance!\nAll night");
+        ensure_equals("only line", removeAddressLine("example.com:8002%20A/1/2/3"), "");
+        ensure_equals("empty", removeAddressLine(""), "");
+    }
+
+    template<> template<>
+    void hgdestination_object::test<5>()
+    {
+        set_test_name("place details only from the search service that has them");
+        using hypergrid::getPlaceInfoURL;
+        const std::string id = "00e80300-00e8-0300-8000-000080000000";
+        const std::string expected = "https://outworldz.com/Search/PlaceInfo.php?id=" + id + "&name=a.example.com%20B%20%26%20C";
+        for (const char* url : { "https://outworldz.com/Search/index.htm?query=[QUERY]", "https://outworldz.com/Search/query.php", "http://www.Outworldz.com/search/" })
+        {
+            ensure_equals(url, getPlaceInfoURL(url, id, "a.example.com B & C"), expected);
+        }
+        for (const char* url : { "", "http://10.0.0.1:80/Search/SearchRegions.htm", "https://outworldz.com.example.org/Search/", "https://example.org/outworldz.com/Search/" })
+        {
+            ensure_equals(std::string("other ") + url, getPlaceInfoURL(url, id, "x"), "");
+        }
+    }
+
+    template<> template<>
+    void hgdestination_object::test<6>()
+    {
+        set_test_name("hop links become teleport commands");
+        using hypergrid::getTeleportCommand;
+        ensure_equals("full", getTeleportCommand("hop://hg.example.org:8002/Lonely%20Lands/302/744/24"), "secondlife:///app/teleport/hg.example.org:8002:Lonely%20Lands/302/744/24");
+        ensure_equals("region", getTeleportCommand("hop://hg.example.org:8002/Lonely%20Lands"), "secondlife:///app/teleport/hg.example.org:8002:Lonely%20Lands");
+        ensure_equals("default region", getTeleportCommand("hop://hg.example.org:8002"), "secondlife:///app/teleport/hg.example.org:8002:");
+        ensure_equals("slash", getTeleportCommand("hop://hg.example.org:8002/"), "secondlife:///app/teleport/hg.example.org:8002:");
+        for (const char* link : { "", "secondlife:///app/agent/x/about", "hop://example.org/Region", "hop://example.org:8002/app/agent/x/about", "https://example.com:80/A/1/2/3" })
+        {
+            ensure_equals(std::string("unchanged ") + link, getTeleportCommand(link), link);
+        }
+    }
 }

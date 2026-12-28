@@ -341,7 +341,7 @@ public:
 
     void avatarNameUpdatedCallback(const LLUUID& id, const LLAvatarName& av_name);
     void groupNameUpdatedCallback(const LLUUID& id, const std::string& name, bool is_group);
-    void onSelectedItem(const LLUUID& selected_item, ESearchCategory type);
+    void onSelectedItem(const LLUUID& selected_item, ESearchCategory type, const std::string& name = LLStringUtil::null);
     void onSelectedEvent(const S32 selected_event);
     void displayParcelDetails(const LLParcelData& parcel_data);
     void displayClassifiedDetails(LLAvatarClassifiedInfo*& c_info);
@@ -359,12 +359,18 @@ private:
     const LLUUID& getSelectedID() const { return mSelectedID; }
     LLVector3d  mParcelGlobal;
 #ifdef OPENSIM
-    hypergrid::Destination mDestination; // set if the selected event is listed with its grid
+    hypergrid::Destination mDestination; // set if the selected item is listed with its grid
+
+    void requestPlaceInfo(const std::string& url, const std::string& name);
+    void displayPlaceInfo(const LLSD& place, S32 http_status, const std::string& name);
+    std::string getDestinationText() const;
 #endif
     LLUUID      mSelectedID;
-    U32         mEventID;
+    U32         mEventID{ 0 };
+    U32         mSelectionSerial{ 0 }; // tells a late answer from one for the current selection
     bool        mHasSelection;
 
+    void beginSelection(const LLUUID& selected_item);
     void resetVerbs();
     void flushDetails();
     void onTabChange();

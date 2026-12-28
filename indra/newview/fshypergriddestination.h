@@ -116,6 +116,44 @@ namespace hypergrid
         dest.mRegion = region;
         return dest;
     }
+
+    // The text above the address line that parseEventDestination() reads
+    inline std::string removeAddressLine(const std::string& description)
+    {
+        std::string text = description;
+        LLStringUtil::trimTail(text);
+        const auto pos = text.find_last_of("\r\n");
+        text.erase(pos == std::string::npos ? 0 : pos);
+        LLStringUtil::trimTail(text);
+        return text;
+    }
+
+    // A simulator only knows the parcels of its own grid, and parcel ids of different grids can be
+    // equal. The Outworldz search service lists many grids and answers for all of them.
+    // Returns an empty string for any other search service.
+    inline std::string getPlaceInfoURL(const std::string& search_url, const std::string& parcel_id, const std::string& name)
+    {
+        static const std::regex service(R"(^https?://(?:www\.)?outworldz\.com(?::[0-9]+)?/search/.*$)", std::regex::icase);
+        if (!std::regex_match(search_url, service))
+        {
+            return {};
+        }
+        return "https://outworldz.com/Search/PlaceInfo.php?id=" + LLURI::escape(parcel_id) + "&name=" + LLURI::escape(name);
+    }
+
+    // LLURLDispatcher looks for the region of a hop:// link on the current grid if it does not know
+    // the grid in the link, and rejects a link without a region. The teleport command has neither
+    // problem, and asks first. Returns the link unchanged if it is not a hop:// address with a port.
+    inline std::string getTeleportCommand(const std::string& link)
+    {
+        static const std::regex hop(R"(^hop://([A-Za-z0-9_.-]+:[0-9]{1,5})(?:/([^/?#]*)((?:/[0-9]{1,5}(?:\.[0-9]*)?){2,3})?)?/?$)", std::regex::icase);
+        std::smatch match;
+        if (!std::regex_match(link, match, hop))
+        {
+            return link;
+        }
+        return "secondlife:///app/teleport/" + match[1].str() + ":" + match[2].str() + match[3].str();
+    }
 }
 
 #endif // FS_HYPERGRIDDESTINATION_H

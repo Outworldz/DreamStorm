@@ -118,7 +118,14 @@ bool LLPanelEventInfo::processEventInfoReply(LLEventInfo event)
     mTBName->setToolTip(event.mName);
     mTBCategory->setText(event.mCategoryStr);
     mTBDate->setText(event.mTimeStr);
+    // <FS> The address of an event on another grid is shown as its location
+    // mTBDesc->setText(event.mDesc);
+#ifdef OPENSIM
+    mTBDesc->setText(event.mDestination.isValid() ? hypergrid::removeAddressLine(event.mDesc) : event.mDesc);
+#else
     mTBDesc->setText(event.mDesc);
+#endif
+    // </FS>
     mTBRunBy->setText(LLSLURL("agent", event.mRunByID, "inspect").getSLURLString());
 
     mTBDuration->setText(llformat("%d:%.2d", event.mDuration / 60, event.mDuration % 60));

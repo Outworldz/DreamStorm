@@ -68,6 +68,8 @@
 #include "message.h"
 #ifdef OPENSIM
 #include "fsworldmapmessage.h"
+#include "llcorehttputil.h"
+#include "llcoros.h"
 #endif
 #include <boost/tokenizer.hpp>
 #include <boost/algorithm/string.hpp>
@@ -187,7 +189,16 @@ public:
             if (c_info)
             {
                 mParent->displayClassifiedDetails(c_info);
-                LLAvatarPropertiesProcessor::getInstance()->removeObserver(c_info->classified_id, this);
+                bool is_final = true;
+#ifdef OPENSIM
+                // On OpenSim both the profile and the search service can answer, and only the latter
+                // knows the grid. Keep listening until it did, or until something else is selected.
+                is_final = !LLGridManager::instance().isInOpenSim() || hypergrid::parseEventDestination(c_info->description).isValid();
+#endif
+                if (is_final)
+                {
+                    LLAvatarPropertiesProcessor::getInstance()->removeObserver(c_info->classified_id, this);
+                }
                 std::string url = gAgent.getRegionCapability("SearchStatRequest");
                 if (!url.empty())
                 {
@@ -263,6 +274,7 @@ FSFloaterSearch::FSFloaterSearch(const Params& key)
 
 FSFloaterSearch::~FSFloaterSearch()
 {
+    beginSelection(LLUUID::null); // removes the observer of the last selection
     delete mRemoteParcelObserver;
     delete mRemoteParcelEventLocationObserver;
     delete mAvatarPropertiesObserver;
@@ -396,11 +408,22 @@ T* FSFloaterSearch::getSearchPanel(std::string_view panel_name)
     }
 }
 
-void FSFloaterSearch::onSelectedItem(const LLUUID& selected_item, ESearchCategory type)
+void FSFloaterSearch::beginSelection(const LLUUID& selected_item)
+{
+    if (mSelectedID.notNull())
+    {
+        LLAvatarPropertiesProcessor::getInstance()->removeObserver(mSelectedID, mAvatarPropertiesObserver);
+    }
+    mSelectedID = selected_item;
+    mEventID = 0;
+    ++mSelectionSerial;
+}
+
+void FSFloaterSearch::onSelectedItem(const LLUUID& selected_item, ESearchCategory type, const std::string& name)
 {
     if (!selected_item.isNull())
     {
-        mSelectedID = selected_item;
+        beginSelection(selected_item);
         resetVerbs();
         flushDetails();
         switch (type)
@@ -416,8 +439,21 @@ void FSFloaterSearch::onSelectedItem(const LLUUID& selected_item, ESearchCategor
                 mGroupPropertiesRequest = new FSSearchGroupInfoObserver(selected_item, this);
                 break;
             case SC_PLACE:
+            {
+#ifdef OPENSIM
+                if (LLGridManager::instance().isInOpenSim())
+                {
+                    const std::string url = hypergrid::getPlaceInfoURL(LFSimFeatureHandler::instance().searchURL(), selected_item.asString(), name);
+                    if (!url.empty())
+                    {
+                        requestPlaceInfo(url, name);
+                        break;
+                    }
+                }
+#endif
                 mRemoteParcelObserver->setParcelID(selected_item);
                 break;
+            }
             case SC_CLASSIFIED:
                 LLAvatarPropertiesProcessor::getInstance()->addObserver(selected_item, mAvatarPropertiesObserver);
                 LLAvatarPropertiesProcessor::getInstance()->sendClassifiedInfoRequest(selected_item);
@@ -432,6 +468,7 @@ void FSFloaterSearch::onSelectedEvent(const S32 selected_event)
 {
     resetVerbs();
     flushDetails();
+    beginSelection(LLUUID::null);
     mEventID = selected_event;
 
     gMessageSystem->newMessageFast(_PREHASH_EventInfoRequest);
@@ -443,8 +480,86 @@ void FSFloaterSearch::onSelectedEvent(const S32 selected_event)
     gAgent.sendReliableMessage();
 }
 
+#ifdef OPENSIM
+std::string FSFloaterSearch::getDestinationText() const
+{
+    return llformat("%s @ %s (%d, %d, %d)", mDestination.mRegion.c_str(), mDestination.mGrid.c_str(),
+        (S32)mDestination.mPosition.mV[VX], (S32)mDestination.mPosition.mV[VY], (S32)mDestination.mPosition.mV[VZ]);
+}
+
+void FSFloaterSearch::requestPlaceInfo(const std::string& url, const std::string& name)
+{
+    LLCoros::instance().launch("FSFloaterSearch::requestPlaceInfo",
+        [handle = getDerivedHandle<FSFloaterSearch>(), serial = mSelectionSerial, url, name]()
+        {
+            constexpr U32 PLACE_INFO_TIMEOUT = 15; // seconds
+
+            LLCoreHttpUtil::HttpCoroutineAdapter adapter("FSPlaceInfo", LLCore::HttpRequest::DEFAULT_POLICY_ID);
+            LLCore::HttpRequest::ptr_t request = std::make_shared<LLCore::HttpRequest>();
+            LLCore::HttpOptions::ptr_t options = std::make_shared<LLCore::HttpOptions>();
+            options->setTimeout(PLACE_INFO_TIMEOUT);
+            options->setTransferTimeout(PLACE_INFO_TIMEOUT);
+            options->setRetries(0);
+
+            const LLSD result = adapter.getJsonAndSuspend(request, url, options);
+            const LLCore::HttpStatus status = LLCoreHttpUtil::HttpCoroutineAdapter::getStatusFromLLSD(
+                result[LLCoreHttpUtil::HttpCoroutineAdapter::HTTP_RESULTS]);
+
+            // The window may be closed by now, or something else selected
+            FSFloaterSearch* self = handle.get();
+            if (self && self->mSelectionSerial == serial)
+            {
+                if (!status)
+                {
+                    LL_WARNS("Search") << "No place details: " << status.toTerseString() << " " << status.toString() << LL_ENDL;
+                }
+                self->displayPlaceInfo(status ? result : LLSD(), status.getType(), name);
+            }
+        });
+}
+
+void FSFloaterSearch::displayPlaceInfo(const LLSD& place, S32 http_status, const std::string& name)
+{
+    const std::string tab = mTabContainer->getCurrentPanel()->getName();
+    mDetailsPanel->setVisible(tab == "panel_ls_places" || tab == "panel_ls_land");
+    mHasSelection = true;
+    // The picture is an asset of the other grid, which this region can't deliver
+    mDetailSnapshotParcel->setValue(LLUUID::null);
+    setLoadingProgress(false);
+
+    mDestination = hypergrid::parseEventDestination(place["address"].asString());
+    if (!mDestination.isValid())
+    {
+        mDetailTitle->setValue(name);
+        mDetailDesc->setValue(getString(http_status == HTTP_NOT_FOUND ? "string.place_not_found" : "string.place_no_answer"));
+        return;
+    }
+
+    std::string maturity = place["mature"].asString();
+    LLStringUtil::toLower(maturity);
+    mDetailMaturity->setValue(maturity == "adult" ? "Parcel_R_Dark" : maturity == "mature" ? "Parcel_M_Dark" : "Parcel_PG_Dark");
+    mDetailMaturity->setVisible(true);
+
+    LLStringUtil::format_map_t map;
+    map["DWELL"] = llformat("%.0f", place["dwell"].asReal());
+    map["LOCATION"] = getDestinationText();
+    mDetailTitle->setValue(place["name"].asString());
+    mDetailDesc->setValue(place["description"].asString());
+    mDetailAux1->setValue(getString("string.traffic", map));
+    mDetailLocation->setValue(getString("string.location", map));
+    childSetVisible("teleport_btn", true);
+    childSetVisible("map_btn", true);
+}
+#endif
+
 void FSFloaterSearch::displayParcelDetails(const LLParcelData& parcel_data)
 {
+    // A late answer for an older selection
+    if (parcel_data.parcel_id != getSelectedID())
+    {
+        return;
+    }
+
     S32 region_x;
     S32 region_y;
     S32 region_z;
@@ -541,7 +656,7 @@ void FSFloaterSearch::displayGroupDetails(LLGroupMgrGroupData*& group_data)
 
 void FSFloaterSearch::displayClassifiedDetails(LLAvatarClassifiedInfo*& c_info)
 {
-    if (c_info)
+    if (c_info && c_info->classified_id == getSelectedID())
     {
         if (c_info->flags & CLASSIFIED_FLAG_MATURE)
         {
@@ -565,6 +680,16 @@ void FSFloaterSearch::displayClassifiedDetails(LLAvatarClassifiedInfo*& c_info)
         mDetailSnapshotParcel->setValue(c_info->snapshot_id);
         mDetailAux1->setValue(getString("string.listing_price", map));
         mDetailLocation->setValue(getString("string.slurl", map));
+#ifdef OPENSIM
+        // An ad from another grid has its address in the last line. The parcel means nothing here.
+        mDestination = LLGridManager::instance().isInOpenSim() ? hypergrid::parseEventDestination(c_info->description) : hypergrid::Destination();
+        if (mDestination.isValid())
+        {
+            map["LOCATION"] = getDestinationText();
+            mDetailDesc->setValue(hypergrid::removeAddressLine(c_info->description));
+            mDetailLocation->setValue(getString("string.location", map));
+        }
+#endif
         childSetVisible("teleport_btn", true);
         childSetVisible("map_btn", true);
         setLoadingProgress(false);
@@ -602,8 +727,8 @@ bool FSFloaterSearch::displayEventDetails(LLEventInfo event)
     mDestination = event.mDestination;
     if (mDestination.isValid())
     {
-        map["LOCATION"] = llformat("%s @ %s (%d, %d, %d)", mDestination.mRegion.c_str(), mDestination.mGrid.c_str(),
-            (S32)mDestination.mPosition.mV[VX], (S32)mDestination.mPosition.mV[VY], (S32)mDestination.mPosition.mV[VZ]);
+        map["LOCATION"] = getDestinationText();
+        event.mDesc = hypergrid::removeAddressLine(event.mDesc);
     }
 #endif
     if (event.mHasCover)
@@ -1663,7 +1788,9 @@ void FSPanelSearchPlaces::onSelectItem()
     FSFloaterSearch* search_instance = LLFloaterReg::findTypedInstance<FSFloaterSearch>("search");
     if (search_instance)
     {
-        search_instance->FSFloaterSearch::onSelectedItem(mSearchResults->getSelectedValue(), FSFloaterSearch::SC_PLACE);
+        const LLScrollListItem* item = mSearchResults->getFirstSelected();
+        const LLScrollListCell* name = item ? item->getColumn(1) : nullptr;
+        search_instance->onSelectedItem(mSearchResults->getSelectedValue(), FSFloaterSearch::SC_PLACE, name ? name->getValue().asString() : LLStringUtil::null);
     }
 }
 
@@ -2042,7 +2169,9 @@ void FSPanelSearchLand::onSelectItem()
     FSFloaterSearch* search_instance = LLFloaterReg::findTypedInstance<FSFloaterSearch>("search");
     if (search_instance)
     {
-        search_instance->FSFloaterSearch::onSelectedItem(mSearchResults->getSelectedValue(), FSFloaterSearch::SC_PLACE);
+        const LLScrollListItem* item = mSearchResults->getFirstSelected();
+        const LLScrollListCell* name = item ? item->getColumn(1) : nullptr;
+        search_instance->onSelectedItem(mSearchResults->getSelectedValue(), FSFloaterSearch::SC_PLACE, name ? name->getValue().asString() : LLStringUtil::null);
     }
 }
 

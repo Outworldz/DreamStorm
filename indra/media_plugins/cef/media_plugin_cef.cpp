@@ -736,7 +736,10 @@ void MediaPluginCEF::receiveMessage(const char* message_string)
                 settings.remote_debugging_port = mCefRemoteDebuggingPort;
                 settings.autoplay_without_gesture = true;
 
-                std::vector<std::string> custom_schemes(1, "secondlife");
+                // <FS> OpenSim addresses
+                // std::vector<std::string> custom_schemes(1, "secondlife");
+                std::vector<std::string> custom_schemes{ "secondlife", "hop" };
+                // </FS>
                 mCEFLib->setCustomSchemes(custom_schemes);
 
                 bool result = mCEFLib->init(settings);

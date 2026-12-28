@@ -73,6 +73,13 @@
 #include "llwindow.h"
 #include "llvieweraudio.h"
 #include "llcorehttputil.h"
+// <FS> OpenSim addresses
+#ifdef OPENSIM
+#include "fshypergriddestination.h"
+#include "llcommandhandler.h"
+#include "llstartup.h"
+#endif
+// </FS>
 
 #include "llfloaterwebcontent.h"    // for handling window close requests and geometry change requests in media browser windows.
 
@@ -3430,6 +3437,22 @@ void LLViewerMediaImpl::handleMediaEvent(LLPluginClassMedia* plugin, LLPluginCla
             LL_DEBUGS("Media") << "MEDIA_EVENT_CLICK_LINK_NOFOLLOW, uri is: " << plugin->getClickURL() << LL_ENDL;
             std::string url = plugin->getClickURL();
             std::string nav_type = plugin->getClickNavType();
+            // <FS> OpenSim addresses. Before login they set the start location instead.
+#ifdef OPENSIM
+            if (LLStringUtil::startsWith(url, "hop:"))
+            {
+                // A page must not send people to another grid by itself
+                if (nav_type != LLCommandHandler::NAV_TYPE_CLICKED)
+                {
+                    break;
+                }
+                if (LLStartUp::getStartupState() == STATE_STARTED && LLGridManager::instance().isInOpenSim())
+                {
+                    url = hypergrid::getTeleportCommand(url);
+                }
+            }
+#endif
+            // </FS>
             LLURLDispatcher::dispatch(url, nav_type, NULL, mTrustedBrowser);
         }
         break;
