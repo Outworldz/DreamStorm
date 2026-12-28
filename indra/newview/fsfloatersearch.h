@@ -52,6 +52,7 @@ class LLSearchEditor;
 class LLSearchComboBox;
 class FSFloaterSearch;
 class LLPanelProfile;
+class LLViewerFetchedTexture;
 class FSScrollListCtrl;
 struct LLEventInfo;
 
@@ -360,6 +361,7 @@ private:
     LLVector3d  mParcelGlobal;
 #ifdef OPENSIM
     hypergrid::Destination mDestination; // set if the selected item is listed with its grid
+    LLPointer<LLViewerFetchedTexture> mRegionMap; // keeps the picture loaded by address, not by id
 
     void requestPlaceInfo(const std::string& url, const std::string& name);
     void displayPlaceInfo(const LLSD& place, S32 http_status, const std::string& name);

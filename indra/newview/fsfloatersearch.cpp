@@ -70,6 +70,7 @@
 #include "fsworldmapmessage.h"
 #include "llcorehttputil.h"
 #include "llcoros.h"
+#include "llviewertexture.h"
 #endif
 #include <boost/tokenizer.hpp>
 #include <boost/algorithm/string.hpp>
@@ -523,8 +524,8 @@ void FSFloaterSearch::displayPlaceInfo(const LLSD& place, S32 http_status, const
     const std::string tab = mTabContainer->getCurrentPanel()->getName();
     mDetailsPanel->setVisible(tab == "panel_ls_places" || tab == "panel_ls_land");
     mHasSelection = true;
-    // The picture is an asset of the other grid, which this region can't deliver
     mDetailSnapshotParcel->setValue(LLUUID::null);
+    mRegionMap = nullptr;
     setLoadingProgress(false);
 
     mDestination = hypergrid::parseEventDestination(place["address"].asString());
@@ -549,6 +550,18 @@ void FSFloaterSearch::displayPlaceInfo(const LLSD& place, S32 http_status, const
     mDetailLocation->setValue(getString("string.location", map));
     childSetVisible("teleport_btn", true);
     childSetVisible("map_btn", true);
+
+    // The parcel picture is an asset of the other grid, which this region can't deliver. The other
+    // region serves its own map as a JPEG. The address must end in .jpg, that selects the decoder.
+    const std::string map_url = place["mapimage"].asString();
+    if (LLStringUtil::startsWith(map_url, "http://") || LLStringUtil::startsWith(map_url, "https://"))
+    {
+        mRegionMap = LLViewerTextureManager::getFetchedTextureFromUrl(map_url, FTT_MAP_TILE, true, LLGLTexture::BOOST_PREVIEW, LLViewerTexture::LOD_TEXTURE);
+        if (mRegionMap.notNull())
+        {
+            mDetailSnapshotParcel->setValue(mRegionMap->getID());
+        }
+    }
 }
 #endif
 
