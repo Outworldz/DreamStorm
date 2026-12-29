@@ -34,6 +34,14 @@ The simulator tells the viewer about the waves through the region's simulator fe
 - **Live wave changes:** When a compatible PhysX region sends a live update, DreamStorm redraws the water as wave height, style, or direction changes. You don’t need to leave and re-enter the region. If the region only sends wave settings on entry, re-enter to pick up changes.
 - **Boat wakes:** When the region sends PhysX boat-wake data, DreamStorm draws spreading rings on the water, even when the sea is otherwise flat.
 
+### Finer water near the camera
+
+*New since release 7.4.1.83576.*
+
+Moving water is now drawn with points 0.5 m apart near the camera, and further apart in the distance. Before, they were 2 to 4 m apart everywhere, depending on the size of the region. Splashes, ripples and boat wakes are round and smooth, and the water of neighbouring regions meets without gaps.
+
+It draws fewer triangles in total than before. To compare it with the older water, turn off `FSWaterFineMesh` in Debug Settings.
+
 ### Known limits
 
 - Waves are drawn on your own region and on empty water up to about 1 km away. Water further out stays flat, and the waves fade out smoothly between 384 and 768 m.
@@ -78,7 +86,9 @@ The Outworldz search lists places, land, events and classified ads from many Ope
 
 All changes are marked `<FS:Outworldz>` in the code.
 
-- `indra/newview/llvowater.h`, `llvowater.cpp`: reads the wave settings and builds a 2 m grid for the water surface.
+- `indra/newview/llvowater.h`, `llvowater.cpp`: reads the wave settings and builds the water surface.
+- `indra/newview/fswatermesh.h` (new): the water mesh, fine near the camera and coarse far away. Its tests are in `indra/newview/tests/fswatermesh_test.cpp`.
+- `indra/newview/llviewerdisplay.cpp`, `llworld.h`: update that mesh as the camera moves.
 - `indra/newview/lldrawpoolwater.cpp`: passes the wave settings to the water shader.
 - `indra/newview/llviewerregion.cpp`: rebuilds the water when the wave settings arrive.
 - `indra/newview/app_settings/shaders/class1/environment/waterV.glsl`: moves the water surface with the same wave formula the simulator uses.
@@ -107,7 +117,7 @@ Firestorm, and so this fork, is under the [GNU Lesser General Public License v2.
 
 ### Patch for viewer developers
 
-All the sea-wave code is in one patch file: [`patches/outworldz-sea-waves.patch`](patches/outworldz-sea-waves.patch) (5 files, about 300 lines). It is made against Firestorm `master` at `41c40409d9` (7.2.5 preview) and was checked to apply cleanly to Firestorm `master` on 2026-11-11. It touches only the viewer's water code, so it should also port to other viewers based on the Second Life viewer.
+The sea-wave code, without the boat wakes and the finer water that came later, is in one patch file: [`patches/outworldz-sea-waves.patch`](patches/outworldz-sea-waves.patch) (5 files, about 300 lines). It is made against Firestorm `master` at `41c40409d9` (7.2.5 preview) and was checked to apply cleanly to Firestorm `master` on 2026-11-11. It touches only the viewer's water code, so it should also port to other viewers based on the Second Life viewer.
 
 **Apply it with git** (from the top of your Firestorm source tree):
 
