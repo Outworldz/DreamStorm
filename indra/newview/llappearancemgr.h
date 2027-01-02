@@ -118,6 +118,8 @@ public:
     const LLUUID getCOF() const;
     S32 getCOFVersion() const;
     void initCOFID();
+    // <DS> True if getCOF() is a real Current Outfit folder; looks it up again first if it is not.
+    bool ensureValidCOF();
 
     // Debugging - get truncated LLSD summary of COF contents.
     LLSD dumpCOF() const;

@@ -1378,6 +1378,26 @@ void LLAppearanceMgr::initCOFID()
     mCOFID = gInventory.findCategoryUUIDForType(LLFolderType::FT_CURRENT_OUTFIT);
 }
 
+// <DS> mCOFID is null when the folder was not found at login. The root folder's parent is null too, so collecting
+//      the descendents of a null COF returns the whole inventory, and COF cleanup would then delete from all of it.
+bool LLAppearanceMgr::ensureValidCOF()
+{
+    const LLViewerInventoryCategory* cof = gInventory.getCategory(mCOFID);
+    if (!cof || cof->getPreferredType() != LLFolderType::FT_CURRENT_OUTFIT)
+    {
+        initCOFID();
+        cof = gInventory.getCategory(mCOFID);
+    }
+
+    if (!cof || cof->getPreferredType() != LLFolderType::FT_CURRENT_OUTFIT)
+    {
+        LL_WARNS("Avatar") << "No Current Outfit folder (id " << mCOFID << "), outfit change skipped" << LL_ENDL;
+        return false;
+    }
+    return true;
+}
+// </DS>
+
 const LLViewerInventoryItem* LLAppearanceMgr::getBaseOutfitLink()
 {
     const LLUUID& current_outfit_cat = getCOF();
@@ -2247,6 +2267,13 @@ void LLAppearanceMgr::updateCOF(LLInventoryModel::item_array_t& body_items_new,
     LL_INFOS("Avatar") << "starting" << LL_ENDL;
 // [/RLVa:KB]
 
+    // <DS> Without a COF the lookup below would cover the whole inventory
+    if (!ensureValidCOF())
+    {
+        return;
+    }
+    // </DS>
+
     const LLUUID cof = getCOF();
 
     // Deactivate currently active gestures in the COF, if replacing outfit
@@ -2609,6 +2636,13 @@ S32 LLAppearanceMgr::findExcessOrDuplicateItems(const LLUUID& cat_id,
          it != kill_items.end();
          ++it)
     {
+        // <DS> Only ever delete links: an original in the COF is the user's only copy
+        if (!(*it)->getIsLinkType())
+        {
+            LL_WARNS("Avatar") << "Not deleting excess item that is not a link: " << (*it)->getUUID() << LL_ENDL;
+            continue;
+        }
+        // </DS>
         items_to_kill.push_back(LLPointer<LLInventoryObject>(*it));
         to_kill_count++;
     }
@@ -2629,6 +2663,13 @@ void LLAppearanceMgr::findAllExcessOrDuplicateItems(const LLUUID& cat_id,
 
 void LLAppearanceMgr::enforceCOFItemRestrictions(LLPointer<LLInventoryCallback> cb)
 {
+    // <DS> Without a COF the lookup below would cover the whole inventory
+    if (!ensureValidCOF())
+    {
+        return;
+    }
+    // </DS>
+
     LLInventoryObject::object_list_t items_to_kill;
     findAllExcessOrDuplicateItems(getCOF(), items_to_kill);
     if (items_to_kill.size()>0)
@@ -2694,6 +2735,13 @@ void LLAppearanceMgr::updateAppearanceFromCOF(bool enforce_item_restrictions,
         LL_WARNS() << "Called updateAppearanceFromCOF inside updateAppearanceFromCOF, skipping" << LL_ENDL;
         return;
     }
+
+    // <DS> Without a COF the lookup below would cover the whole inventory
+    if (!ensureValidCOF())
+    {
+        return;
+    }
+    // </DS>
 
     LL_DEBUGS("Avatar") << self_av_string() << "starting" << LL_ENDL;
 
@@ -3345,6 +3393,13 @@ void LLAppearanceMgr::addCOFItemLink(const LLInventoryItem *item,
         return;
     }
 
+    // <DS> Without a COF the lookup below would cover the whole inventory
+    if (!ensureValidCOF())
+    {
+        return;
+    }
+    // </DS>
+
     gInventory.addChangedMask(LLInventoryObserver::LABEL, vitem->getLinkedUUID());
 
     LLInventoryModel::cat_array_t cat_array;
@@ -3377,7 +3432,7 @@ void LLAppearanceMgr::addCOFItemLink(const LLInventoryItem *item,
             {
                 remove_inventory_item(inv_item->getUUID(), cb);
             }
-            else if (!gAgentWearables.canAddWearable(wearable_type))
+            else if (inv_item->getIsLinkType() && !gAgentWearables.canAddWearable(wearable_type)) // <DS/> links only
             {
                 // MULTI-WEARABLES: make sure we don't go over clothing limits
                 remove_inventory_item(inv_item->getUUID(), cb);
@@ -3505,6 +3560,13 @@ private:
 void LLAppearanceMgr::removeCOFItemLinks(const LLUUID& item_id, LLPointer<LLInventoryCallback> cb, bool immediate_delete)
 // [/SL:KB]
 {
+    // <DS> Without a COF the lookup below would cover the whole inventory
+    if (!ensureValidCOF())
+    {
+        return;
+    }
+    // </DS>
+
     gInventory.addChangedMask(LLInventoryObserver::LABEL, item_id);
 
     LLInventoryModel::cat_array_t cat_array;
@@ -3545,6 +3607,13 @@ void LLAppearanceMgr::removeCOFItemLinks(const LLUUID& item_id, LLPointer<LLInve
 
 void LLAppearanceMgr::removeCOFLinksOfType(LLWearableType::EType type, LLPointer<LLInventoryCallback> cb)
 {
+    // <DS> Without a COF the lookup below would cover the whole inventory
+    if (!ensureValidCOF())
+    {
+        return;
+    }
+    // </DS>
+
     LLFindWearablesOfType filter_wearables_of_type(type);
     LLInventoryModel::cat_array_t cats;
     LLInventoryModel::item_array_t items;
