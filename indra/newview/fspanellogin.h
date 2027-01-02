@@ -74,6 +74,10 @@ public:
     void showLoginWidgets();
 
     static void loadLoginPage();
+    // <FS:Outworldz> Update notice: ask outworldz.com once per start for the newest DreamStorm release
+    static void checkForUpdate();
+    static void closeUpdatePage();
+    // </FS:Outworldz>
     static void giveFocus();
     static void setAlwaysRefresh(bool refresh);
 
@@ -132,6 +136,12 @@ private:
     bool            mShowPassword;  // Show password in normal text vs. hidden by dots
 
     bool            mShowFavorites;
+
+    // <FS:Outworldz> Update notice
+    static void onUpdateVersionReceived(const LLSD& data);
+    static void showUpdatePage(const std::string& latest);
+    static std::string sUpdateNoticeGrid; // the grid whose splash page the update page replaced; empty: not showing
+    // </FS:Outworldz>
 
     static FSPanelLogin* sInstance;
     static bool     sCapslockDidNotification;

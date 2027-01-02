@@ -8,6 +8,7 @@
 #   perl Jenkins.pl --release       build, sign, push, tag, GitHub release (Latest) with the .exe, start
 #                                   the Mac/Linux GitHub action, wait for it, then update the web page
 #   perl Jenkins.pl --publish TAG   only the web step, for a release that is already on GitHub
+#   --fixes "text" one line for the update notice: what this Release fixes (asked for if left out)
 #   add --dry-run to print what would be done and change nothing
 #
 # Both need a clean working tree on branch Water, the DigiCert USB token, and gh logged in
@@ -49,19 +50,22 @@ my $WebUrl      = 'https://www.outworldz.com/Outworldz_Installer';
 my $PageDir     = "$WebRoot/DreamStorm";
 my $BetaDir     = "$PageDir/Beta";
 my $IncludeName = 'download_links.txt';
+my $VersionName = 'latest_version.txt';    # DreamStorm reads this at the login screen (fspanellogin.cpp)
+my $NoteName    = 'update_note.txt';       # what the Release fixes; Update.htm includes it
 my $OldGridDir  = "$WebRoot/Grid/DreamStorm";    # old home of the .exe; its .exe goes once the page is updated
 my $WebGitTop   = '//mach-III/o/Inetpub/Secondlife';    # the web server's own local git repo (no remote)
 my $WebGit      = "git -c \"safe.directory=%(prefix)///mach-III/o/Inetpub/Secondlife\" -C \"$WebGitTop\"";
-my @WebGitFiles = ( 'Outworldz_Installer/DreamStorm/Default.htm', "Outworldz_Installer/DreamStorm/$IncludeName" );
+my @WebGitFiles = map { "Outworldz_Installer/DreamStorm/$_" } 'Default.htm', $IncludeName, $VersionName, $NoteName;
 
 # ---------------------------------------------------------------- options
-my ( $beta, $release, $publish, $dry );
+my ( $beta, $release, $publish, $dry, $fixes );
 GetOptions(
     'beta'      => \$beta,
     'release'   => \$release,
     'publish=s' => \$publish,
     'dry-run'   => \$dry,
-) or die "Usage: perl Jenkins.pl [--beta | --release | --publish TAG] [--dry-run]\n";
+    'fixes=s'   => \$fixes,
+) or die "Usage: perl Jenkins.pl [--beta | --release | --publish TAG] [--fixes 'text'] [--dry-run]\n";
 
 my $Top = dirname( abs_path($0) );
 chdir $Top or die "Cannot go to $Top: $!\n";
@@ -133,6 +137,7 @@ Say( "DreamStorm Jenkins, ", strftime( '%Y-%m-%d %H:%M', localtime ), $dry ? '  
 # ---------------------------------------------------------------- publish only
 if ($publish) {
     CheckGh();
+    AskFixes();
     Publish($publish);
     Done();
 }
@@ -147,6 +152,7 @@ unless ( $beta || $release ) {
 Fail("Pick --beta or --release, not both.") if $beta && $release;
 my $Mode = $release ? 'Release' : 'Beta';
 Say("Mode: $Mode");
+AskFixes() if $release;
 
 # ---------------------------------------------------------------- checks
 my $branch = Read('git rev-parse --abbrev-ref HEAD');
@@ -358,6 +364,25 @@ sub CheckGh {
     Fail("gh is not logged in. Run 'gh auth login' once, then try again.");
 }
 
+# The one line on the update page that says why to update. Asked before the build, not after it.
+sub AskFixes {
+    $fixes = Ask('What does this Release fix or add? One line, for the update notice:') unless defined $fixes || $dry;
+    $fixes = '' unless defined $fixes;
+    $fixes =~ s/^\s+|\s+$//g;
+}
+
+# Writes a small file on the web server under a new name first, so nobody reads half of it.
+sub WriteWeb {
+    my ( $path, $text ) = @_;
+    Say("Writing $path");
+    return if $dry;
+    open( my $F, '>:raw', "$path.new" ) or Fail("Cannot write $path.new: $!");
+    print $F $text;
+    close $F or Fail("Cannot write $path.new: $!");
+    unlink $path if -e $path;
+    rename( "$path.new", $path ) or Fail("Cannot rename $path.new: $!");
+}
+
 # Writes the download table from the release's files, puts the include in Default.htm (first time),
 # checks the live page, then deletes the old .exe in Grid/DreamStorm.
 sub Publish {
@@ -399,15 +424,14 @@ ROW
       . $row->( $txz, 'Linux 64-bit', '.tar.xz' )
       . "\t</table>\n";
 
-    my $inc = "$PageDir/$IncludeName";
-    Say("Writing $inc");
-    unless ($dry) {
-        open( my $I, '>:raw', "$inc.new" ) or Fail("Cannot write $inc.new: $!");
-        print $I $html;
-        close $I;
-        unlink $inc if -e $inc;
-        rename( "$inc.new", $inc ) or Fail("Cannot rename $inc.new: $!");
-    }
+    WriteWeb( "$PageDir/$IncludeName", $html );
+
+    # The update notice. The version number goes last: once it is there, older DreamStorms show the update page.
+    ( my $note = $fixes ) =~ s/&/&amp;/g;
+    $note =~ s/</&lt;/g;
+    $note =~ s/>/&gt;/g;
+    WriteWeb( "$PageDir/$NoteName",    length $note ? "$note\n" : "\n" );
+    WriteWeb( "$PageDir/$VersionName", "$ver\n" );
 
     # Default.htm: replace the hand-made table with the include, once
     my $page = "$PageDir/Default.htm";
@@ -425,7 +449,7 @@ ROW
         }
     }
 
-    # record the page change in the web server's git. Only these two files are committed: anything
+    # record the page change in the web server's git. Only these files are committed: anything
     # else you have staged there stays staged.
     my $files = join( ' ', map { "\"$_\"" } @WebGitFiles );
     if ($dry) {

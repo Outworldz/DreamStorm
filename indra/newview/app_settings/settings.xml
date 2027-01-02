@@ -12730,6 +12730,17 @@ Change of this parameter will affect the layout of buttons in notification toast
       <key>Value</key>
       <real>0.05</real>
     </map>
+    <key>DSUpdateVersionURL</key>
+    <map>
+      <key>Comment</key>
+      <string>Web address of the file that holds the version number of the newest DreamStorm release. Empty: no update check.</string>
+      <key>Persist</key>
+      <integer>0</integer>
+      <key>Type</key>
+      <string>String</string>
+      <key>Value</key>
+      <string>https://www.outworldz.com/Outworldz_Installer/DreamStorm/latest_version.txt</string>
+    </map>
     <key>DSFlexiCloth</key>
     <map>
       <key>Comment</key>

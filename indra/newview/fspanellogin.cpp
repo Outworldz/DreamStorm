@@ -74,12 +74,14 @@
 #include "llpanelloginlistener.h"
 
 #include "fsdata.h"
+#include "fscorehttputil.h" // <FS:Outworldz/> Update notice
 
 #if LL_WINDOWS
 #pragma warning(disable: 4355)      // 'this' used in initializer list
 #endif  // LL_WINDOWS
 
 #include "llsdserialize.h"
+#include <regex> // <FS:Outworldz/> Update notice
 
 const S32 MAX_PASSWORD_SL = 16;
 const S32 MAX_PASSWORD_OPENSIM = 255;
@@ -89,6 +91,7 @@ bool FSPanelLogin::sCapslockDidNotification = false;
 bool FSPanelLogin::sCredentialSet = false;
 std::string FSPanelLogin::sPassword = "";
 std::string FSPanelLogin::sPendingNewGridURI{};
+std::string FSPanelLogin::sUpdateNoticeGrid{}; // <FS:Outworldz/> Update notice
 
 // Helper for converting a user name into the canonical "Firstname Lastname" form.
 // For new accounts without a last name "Resident" is added as a last name.
@@ -174,6 +177,25 @@ public:
     }
 };
 LLLoginLocationAutoHandler gLoginLocationAutoHandler;
+
+// <FS:Outworldz> Update notice: secondlife:///app/login_page is the "Continue" link on the update page.
+//                It goes back to the splash page of the selected grid.
+class DSLoginPageHandler : public LLCommandHandler
+{
+public:
+    // don't allow from external browsers
+    DSLoginPageHandler() : LLCommandHandler("login_page", UNTRUSTED_BLOCK) { }
+    bool handle(const LLSD& tokens, const LLSD& query_map, const std::string& grid, LLMediaCtrl* web)
+    {
+        if (LLStartUp::getStartupState() < STATE_LOGIN_CLEANUP)
+        {
+            FSPanelLogin::closeUpdatePage();
+        }
+        return true;
+    }
+};
+DSLoginPageHandler gDSLoginPageHandler;
+// </FS:Outworldz>
 
 //---------------------------------------------------------------------------
 // Public methods
@@ -317,6 +339,7 @@ FSPanelLogin::FSPanelLogin(const LLRect &rect,
     forgot_password_text->setClickedCallback(onClickForgotPassword, NULL);
 
     loadLoginPage();
+    checkForUpdate(); // <FS:Outworldz/> Update notice
 
     LLComboBox* username_combo(getChild<LLComboBox>("username_combo"));
     username_combo->setTextChangedCallback(boost::bind(&FSPanelLogin::onUsernameTextChanged, this));
@@ -910,6 +933,18 @@ void FSPanelLogin::loadLoginPage()
 {
     if (!sInstance) return;
 
+    // <FS:Outworldz> Update notice: the grid list refresh at startup loads this page again. Keep the update page
+    //                until the user picks another grid or Continue.
+    if (!sUpdateNoticeGrid.empty())
+    {
+        if (sUpdateNoticeGrid == LLGridManager::getInstance()->getGrid())
+        {
+            return;
+        }
+        sUpdateNoticeGrid.clear();
+    }
+    // </FS:Outworldz>
+
     LLURI login_page = LLURI(LLGridManager::getInstance()->getLoginPage());
     LLSD params(login_page.queryMap());
 
@@ -997,6 +1032,87 @@ void FSPanelLogin::loadLoginPage()
         web_browser->navigateTo( login_uri.asString(), HTTP_CONTENT_TEXT_HTML );
     }
 }
+
+// <FS:Outworldz> Update notice: when outworldz.com has a newer release, show its update page in place of the
+//                grid's splash page, once per start. Any failure leaves the grid's page alone.
+static const std::string DS_UPDATE_PAGE = "https://www.outworldz.com/Outworldz_Installer/DreamStorm/Update.htm";
+
+// static
+void FSPanelLogin::checkForUpdate()
+{
+    static bool checked = false; // the panel is made again after a failed login or a logout
+    if (checked || gSavedSettings.getBOOL("FSNoVersionPopup"))
+    {
+        return;
+    }
+    checked = true;
+
+    const std::string url = gSavedSettings.getString("DSUpdateVersionURL");
+    if (url.empty())
+    {
+        return;
+    }
+
+    LLCore::HttpOptions::ptr_t options = std::make_shared<LLCore::HttpOptions>();
+    options->setTimeout(15);
+    options->setRetries(0);
+    FSCoreHttpUtil::callbackHttpGetRaw(url, onUpdateVersionReceived,
+        [url](const LLSD&) { LL_INFOS("DSUpdate") << "No update information from " << url << LL_ENDL; },
+        LLCore::HttpHeaders::ptr_t(), options);
+}
+
+// static
+void FSPanelLogin::onUpdateVersionReceived(const LLSD& data)
+{
+    const LLSD::Binary& raw = data[LLCoreHttpUtil::HttpCoroutineAdapter::HTTP_RESULTS_RAW].asBinary();
+    std::string latest(raw.begin(), raw.end());
+    LLStringUtil::trim(latest);
+
+    // The file holds only a version like 7.4.1.83580. A "page not found" page or the like does not match.
+    static const std::regex version_format(R"(^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}\.([0-9]{1,9})$)");
+    std::smatch match;
+    if (latest.size() > 32 || !std::regex_match(latest, match, version_format))
+    {
+        LL_WARNS("DSUpdate") << "The update information is not a version number" << LL_ENDL;
+        return;
+    }
+
+    // The build number is the git commit count, so it always goes up
+    const U64 latest_build = std::stoull(match[1].str());
+    const U64 this_build = LLVersionInfo::getInstance()->getBuild();
+    LL_INFOS("DSUpdate") << "This is build " << this_build << ", the newest release is " << latest << LL_ENDL;
+    if (latest_build > this_build)
+    {
+        showUpdatePage(latest);
+    }
+}
+
+// static
+void FSPanelLogin::showUpdatePage(const std::string& latest)
+{
+    // The answer can come after the user has pressed Log In
+    if (!sInstance || LLStartUp::getStartupState() >= STATE_LOGIN_CLEANUP)
+    {
+        return;
+    }
+
+    sUpdateNoticeGrid = LLGridManager::getInstance()->getGrid();
+
+    LLSD params;
+    params["version"] = LLVersionInfo::getInstance()->getVersion();
+    params["latest"] = latest; // also makes a new address for each release, so an old cached page is not shown
+    LLURI page(DS_UPDATE_PAGE);
+    LLURI update_uri(LLURI::buildHTTP(page.scheme() + "://" + page.authority(), page.path(), params));
+    sInstance->getChild<LLMediaCtrl>("login_html")->navigateTo(update_uri.asString(), HTTP_CONTENT_TEXT_HTML);
+}
+
+// static
+void FSPanelLogin::closeUpdatePage()
+{
+    sUpdateNoticeGrid.clear();
+    loadLoginPage();
+}
+// </FS:Outworldz>
 
 void FSPanelLogin::handleMediaEvent(LLPluginClassMedia* /*self*/, EMediaEvent event)
 {
