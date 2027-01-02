@@ -42,6 +42,12 @@ Moving water is now drawn with points 0.5 m apart near the camera, and further a
 
 It draws fewer triangles in total than before. To compare it with the older water, turn off `FSWaterFineMesh` in Debug Settings.
 
+### Sharper waves and wave count
+
+*New since release 7.4.1.83579.*
+
+DreamStorm now draws the PhysX engine's `WaveSteepness` and `WaveCount` settings, so the water still matches the boats when a region changes them. Steepness runs from 0 (round waves) to 0.95 (sharp peaks for surfing); left on automatic, it follows the wave style as before. Count is 1 to 5 waves mixed together; 4 is the normal sea. Live changes show at once. Older DreamStorm versions draw the normal shape.
+
 ### Known limits
 
 - Waves are drawn on your own region and on empty water up to about 1 km away. Water further out stays flat, and the waves fade out smoothly between 384 and 768 m.
@@ -87,6 +93,7 @@ The Outworldz search lists places, land, events and classified ads from many Ope
 All changes are marked `<FS:Outworldz>` in the code.
 
 - `indra/newview/llvowater.h`, `llvowater.cpp`: reads the wave settings and builds the water surface.
+- `indra/newview/fswaterwaves.h` (new): the wave math, the same as the PhysX engine's. Its tests are in `indra/newview/tests/fswaterwaves_test.cpp`.
 - `indra/newview/fswatermesh.h` (new): the water mesh, fine near the camera and coarse far away. Its tests are in `indra/newview/tests/fswatermesh_test.cpp`.
 - `indra/newview/llviewerdisplay.cpp`, `llworld.h`: update that mesh as the camera moves.
 - `indra/newview/lldrawpoolwater.cpp`: passes the wave settings to the water shader.

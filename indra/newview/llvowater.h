@@ -31,6 +31,7 @@
 #include "llviewertexture.h"
 #include "pipeline.h"
 #include "v2math.h"
+#include "fswaterwaves.h" // <FS:Outworldz/> Sea waves
 
 const U32 N_RES = 16; //32          // number of subdivisions of wave tile
 const U8  WAVE_STEP     = 8;
@@ -103,22 +104,21 @@ public:
     /*virtual*/ U32 getPartitionType() const;
 };
 
-// <FS:Outworldz> Sea waves. The OpenSim PhysX engine moves boats on four
-// Gerstner waves and sends their settings in SimulatorFeatures
-// OpenSimExtras.PhysXWaves { Height, Style, Direction }. This is the same
-// math as PhysXWaves.cs, so the water drawn here is the water boats ride.
+// <FS:Outworldz> Sea waves. The OpenSim PhysX engine moves boats on one to
+// five Gerstner waves and sends their settings in SimulatorFeatures
+// OpenSimExtras.PhysXWaves { Height, Style, Direction }, plus { Steepness, Count }
+// when those are not the original sea's. fswaterwaves.h has the same math as
+// PhysXWaves.cs, so the water drawn here is the water boats ride.
 // Both sides use grid-wide metres and Unix time, so no messages are needed
 // to keep them in step.
 class LLWaterWaves
 {
 public:
-    static const S32 COUNT = 4;
-
     // The waves of a region's sea; false when its water is flat.
     static bool forRegion(LLViewerRegion* regionp, LLWaterWaves& waves);
 
     // A region can change its waves live (DreamGrid slider, LSL): it sends generic
-    // message PhysXWaves [height, style, direction], which wins over the
+    // message PhysXWaves [height, style, direction, steepness, count], which wins over the
     // SimulatorFeatures it sent on arrival. Safe to call more than once.
     static void registerLiveUpdates();
 
@@ -139,20 +139,15 @@ public:
     static S32 getWakeUniforms(const LLVector3d& agent_origin, const LLVector3d& agent_pos, F64 unix_time,
                                F32 a[], F32 b[]);
 
-    // Shader uniforms for vertices in agent coordinates. agent_origin is the
-    // agent region's global origin and unix_time the shared wave clock.
-    void getUniforms(const LLVector3d& agent_origin, F64 unix_time,
-                     F32 k[4], F32 amp[4], F32 qa[4], F32 dir_x[4], F32 dir_y[4], F32 phase[4]) const;
+    // Shader uniforms for vertices in agent coordinates, four numbers a wave, room for
+    // waterwaves::MAX_COUNT. agent_origin is the agent region's global origin and unix_time
+    // the shared wave clock. a[4n..] = wave number, amplitude, Q times amplitude, phase;
+    // b[4n..] = direction x, y, 0, 0. Returns how many waves.
+    S32 getUniforms(const LLVector3d& agent_origin, F64 unix_time, F32 a[], F32 b[]) const;
 
 private:
-    void set(F64 height, F64 style, F64 direction_degrees);
-
-    F64 mDirX[COUNT];
-    F64 mDirY[COUNT];
-    F64 mK[COUNT];      // wave number, 2 pi / length
-    F64 mOmega[COUNT];  // angular speed, deep water sqrt(g k)
-    F64 mAmp[COUNT];
-    F64 mSteep[COUNT];  // Gerstner Q, the sideways pull toward the crests
+    waterwaves::Wave mWaves[waterwaves::MAX_COUNT];
+    S32 mCount = 0;
 };
 // </FS:Outworldz>
 

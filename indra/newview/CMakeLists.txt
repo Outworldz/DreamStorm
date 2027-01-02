@@ -1042,6 +1042,7 @@ set(viewer_HEADER_FILES
     fsgridhandler.h
     fshypergriddestination.h
     fswatermesh.h
+    fswaterwaves.h
     fspanelsearchplace.h
     fskeywords.h
     fslslbridge.h
@@ -3284,6 +3285,7 @@ if (LL_TESTS)
     # <FS> Addresses of events on other grids
     LL_ADD_INTEGRATION_TEST(fshypergriddestination "" "llcommon;llmath")
     LL_ADD_INTEGRATION_TEST(fswatermesh "" "llcommon")
+    LL_ADD_INTEGRATION_TEST(fswaterwaves "" "llcommon")
     # </FS>
   endif (NOT OPENSIM)#<FS:AW optional opensim support>
   # </FS:Beq>

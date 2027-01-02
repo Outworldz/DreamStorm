@@ -323,12 +323,9 @@ void LLDrawPoolWater::renderPostDeferred(S32 pass)
 void LLDrawPoolWater::pushWaterPlanes(int pass)
 {
     // <FS:Outworldz> Sea waves: each region's water gets its own waves; void water stays flat.
-    static LLStaticHashedString s_wave_k("waveK");
-    static LLStaticHashedString s_wave_amp("waveAmp");
-    static LLStaticHashedString s_wave_qa("waveQA");
-    static LLStaticHashedString s_wave_dir_x("waveDirX");
-    static LLStaticHashedString s_wave_dir_y("waveDirY");
-    static LLStaticHashedString s_wave_phase("wavePhase");
+    static LLStaticHashedString s_wave_count("waveCount");
+    static LLStaticHashedString s_wave_a("waveA");
+    static LLStaticHashedString s_wave_b("waveB");
     static LLStaticHashedString s_wake_count("wakeCount");
     static LLStaticHashedString s_wake_a("wakeA");
     static LLStaticHashedString s_wake_b("wakeB");
@@ -351,18 +348,20 @@ void LLDrawPoolWater::pushWaterPlanes(int pass)
         // <FS:Outworldz> Sea waves
         if (shader)
         {
-            F32 k[4] = { 0.f }, amp[4] = { 0.f }, qa[4] = { 0.f }, dir_x[4] = { 0.f }, dir_y[4] = { 0.f }, phase[4] = { 0.f };
+            F32 wave_a[waterwaves::MAX_COUNT * 4];
+            F32 wave_b[waterwaves::MAX_COUNT * 4];
+            S32 wave_count = 0;
             LLWaterWaves waves;
             if (LLPipeline::sRenderTransparentWater && !water->getIsEdgePatch() && LLWaterWaves::forRegion(water->getRegion(), waves))
             {
-                waves.getUniforms(agent_origin, now, k, amp, qa, dir_x, dir_y, phase);
+                wave_count = waves.getUniforms(agent_origin, now, wave_a, wave_b);
             }
-            shader->uniform4fv(s_wave_k, 1, k);
-            shader->uniform4fv(s_wave_amp, 1, amp);
-            shader->uniform4fv(s_wave_qa, 1, qa);
-            shader->uniform4fv(s_wave_dir_x, 1, dir_x);
-            shader->uniform4fv(s_wave_dir_y, 1, dir_y);
-            shader->uniform4fv(s_wave_phase, 1, phase);
+            shader->uniform1i(s_wave_count, wave_count);
+            if (wave_count > 0)
+            {
+                shader->uniform4fv(s_wave_a, wave_count, wave_a);
+                shader->uniform4fv(s_wave_b, wave_count, wave_b);
+            }
             const bool wakes = wake_count > 0 && LLPipeline::sRenderTransparentWater && !water->getIsEdgePatch();
             shader->uniform1i(s_wake_count, wakes ? wake_count : 0);
             if (wakes)

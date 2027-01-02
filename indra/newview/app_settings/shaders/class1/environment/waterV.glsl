@@ -39,14 +39,13 @@ uniform vec3 eyeVec;
 uniform float waterHeight;
 uniform vec3 lightDir;
 
-// <FS:Outworldz> Sea waves: four Gerstner waves, the same as the OpenSim PhysX
-// engine's, so boats bob on the crests drawn here. All zero on flat water.
-uniform vec4 waveK;      // wave number per wave
-uniform vec4 waveAmp;    // amplitude
-uniform vec4 waveQA;     // sideways pull, Gerstner Q times amplitude
-uniform vec4 waveDirX;   // travel direction
-uniform vec4 waveDirY;
-uniform vec4 wavePhase;  // phase at the agent region's origin, now
+// <FS:Outworldz> Sea waves: up to five Gerstner waves, the same as the OpenSim PhysX
+// engine's, so boats bob on the crests drawn here. None on flat water. Per wave:
+// waveA = wave number, amplitude, sideways pull (Gerstner Q times amplitude), and phase
+// at the agent region's origin, now; waveB = travel direction x, y.
+uniform int waveCount;
+uniform vec4 waveA[5];
+uniform vec4 waveB[5];
 
 // Boat wakes: fading rings from the PhysX engine's wake pings. Per ring:
 // wakeA = centre x, y (agent coordinates), ring radius, height; wakeB = wave number, width.
@@ -73,19 +72,27 @@ float wave(vec2 v, float t, float f, vec2 d, float s)
 // and the surface normal and tangent there. fade scales the sea down far away.
 vec3 seaWaves(vec2 p, float fade, out vec3 n, out vec3 t)
 {
-    vec4 theta = waveK * (waveDirX * p.x + waveDirY * p.y) + wavePhase;
-    vec4 c = cos(theta);
-    vec4 s = sin(theta);
-    vec4 amp = waveAmp * fade;
-    vec4 qa = waveQA * fade;
-
-    vec3 move = vec3(dot(waveDirX, -qa * s), dot(waveDirY, -qa * s), dot(amp, c));
-
+    vec3 move = vec3(0.0);
     // Slopes along x and y; the normal is their cross product.
-    vec4 qc = waveK * qa * c;
-    vec4 ks = waveK * amp * s;
-    vec3 along_x = vec3(1.0 - dot(qc, waveDirX * waveDirX), -dot(qc, waveDirX * waveDirY), -dot(ks, waveDirX));
-    vec3 along_y = vec3(-dot(qc, waveDirX * waveDirY), 1.0 - dot(qc, waveDirY * waveDirY), -dot(ks, waveDirY));
+    vec3 along_x = vec3(1.0, 0.0, 0.0);
+    vec3 along_y = vec3(0.0, 1.0, 0.0);
+    for (int i = 0; i < waveCount; i++)
+    {
+        vec2 dir = waveB[i].xy;
+        float k = waveA[i].x;
+        float amp = waveA[i].y * fade;
+        float qa = waveA[i].z * fade;
+        float theta = k * dot(dir, p) + waveA[i].w;
+        float c = cos(theta);
+        float s = sin(theta);
+
+        move += vec3(-qa * s * dir, amp * c);
+
+        float qc = k * qa * c;
+        float ks = k * amp * s;
+        along_x -= vec3(qc * dir.x * dir, ks * dir.x);
+        along_y -= vec3(qc * dir.y * dir, ks * dir.y);
+    }
     n = normalize(cross(along_x, along_y));
     t = normalize(along_x);
     return move;

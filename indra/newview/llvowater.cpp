@@ -272,18 +272,10 @@ bool LLVOWater::updateGeometry(LLDrawable *drawable)
 // <FS:Outworldz> Sea waves
 namespace
 {
-    const F64 WAVE_GRAVITY = 9.81;
-    const F64 WAVE_LENGTH_RATIO[LLWaterWaves::COUNT] = { 1.0, 0.61, 0.37, 0.23 };
-    const F64 WAVE_TURN_DEGREES[LLWaterWaves::COUNT] = { 0.0, 25.0, -35.0, 60.0 };
-    const F64 WAVE_PHASE[LLWaterWaves::COUNT]        = { 0.0, 1.7, 4.1, 2.9 };
-    const F64 WAVE_PI = 3.14159265358979323846;
-
     const F32 WAVE_GRID_SPACING = 2.f;  // metres between water vertices on a moving sea
     const S32 WAVE_GRID_MAX     = 254;  // (n + 1)^2 vertices must fit 16-bit indices
 
-    F64 waveLerp(F64 a, F64 b, F64 t) { return a + (b - a) * t; }
-
-    // Live wave changes by region handle: { Height, Style, Direction }, as in SimulatorFeatures.
+    // Live wave changes by region handle: { Height, Style, Direction } and maybe { Steepness, Count }, as in SimulatorFeatures.
     std::map<U64, LLSD> sLiveWaves;
 
     // A number the sim wrote with a dot, whatever this PC's locale.
@@ -310,14 +302,18 @@ namespace
     }
 
     // Generic message PhysXWaves from a sim: [height, style, direction]; height 0 = flat sea.
+    // [steepness, count] follow when they are not the original sea's; steepness below 0 = from the style.
     class LLPhysXWavesDispatchHandler : public LLDispatchHandler
     {
     public:
         bool operator()(const LLDispatcher*, const std::string&, const LLUUID&, const sparam_t& strings) override
         {
             F64 height = 0.0, style = 0.0, direction = 0.0;
+            F64 steepness = waterwaves::AUTO_STEEPNESS, count = waterwaves::DEFAULT_COUNT;
             if (strings.size() < 3 || !waveNumber(strings[0], height) || !waveNumber(strings[1], style)
-                || !waveNumber(strings[2], direction))
+                || !waveNumber(strings[2], direction)
+                || (strings.size() > 3 && !waveNumber(strings[3], steepness))
+                || (strings.size() > 4 && !waveNumber(strings[4], count)))
             {
                 LL_WARNS() << "PhysXWaves message with bad numbers" << LL_ENDL;
                 return false;
@@ -332,8 +328,11 @@ namespace
             settings["Height"] = height;
             settings["Style"] = style;
             settings["Direction"] = direction;
+            settings["Steepness"] = steepness;
+            settings["Count"] = count;
             sLiveWaves[regionp->getHandle()] = settings;
-            LL_INFOS() << "Sea waves on " << regionp->getName() << " now " << height << " m, style " << style << LL_ENDL;
+            LL_INFOS() << "Sea waves on " << regionp->getName() << " now " << height << " m, style " << style
+                       << ", steepness " << steepness << ", " << count << " waves" << LL_ENDL;
             rebuildWater();
             return true;
         }
@@ -497,51 +496,42 @@ bool LLWaterWaves::forRegion(LLViewerRegion* regionp, LLWaterWaves& waves)
     {
         return false;
     }
-    waves.set(height, settings["Style"].asReal(), settings["Direction"].asReal());
+    waterwaves::Settings sea;
+    sea.height = height;
+    sea.style = settings["Style"].asReal();
+    sea.direction = settings["Direction"].asReal();
+    // Only sent when they are not the original sea's
+    if (settings.has("Steepness"))
+    {
+        sea.steepness = settings["Steepness"].asReal();
+    }
+    if (settings.has("Count"))
+    {
+        sea.count = settings["Count"].asReal();
+    }
+    waves.mCount = waterwaves::build(sea, waves.mWaves);
     return true;
 }
 
-void LLWaterWaves::set(F64 height, F64 style, F64 direction_degrees)
+S32 LLWaterWaves::getUniforms(const LLVector3d& agent_origin, F64 unix_time, F32 a[], F32 b[]) const
 {
-    style = llclamp(style, 0.0, 1.0);
-    F64 main_length = waveLerp(120.0, 12.0, style);
-    F64 steepness   = waveLerp(0.15, 0.7, style);
-    F64 spread      = waveLerp(0.4, 1.0, style);
-
-    F64 amp_sum = 0.0;
-    for (S32 i = 0; i < COUNT; i++)
+    for (S32 i = 0; i < mCount; i++)
     {
-        amp_sum += WAVE_LENGTH_RATIO[i];
-    }
-    for (S32 i = 0; i < COUNT; i++)
-    {
-        F64 length  = main_length * WAVE_LENGTH_RATIO[i];
-        F64 heading = (direction_degrees + WAVE_TURN_DEGREES[i] * spread) * WAVE_PI / 180.0;
-        mDirX[i]  = sin(heading);
-        mDirY[i]  = cos(heading);
-        mK[i]     = 2.0 * WAVE_PI / length;
-        mOmega[i] = sqrt(WAVE_GRAVITY * mK[i]);
-        mAmp[i]   = 0.5 * height * WAVE_LENGTH_RATIO[i] / amp_sum;
-        mSteep[i] = mAmp[i] > 0.0 ? steepness / (mK[i] * mAmp[i] * COUNT) : 0.0;
-    }
-}
-
-void LLWaterWaves::getUniforms(const LLVector3d& agent_origin, F64 unix_time,
-                               F32 k[4], F32 amp[4], F32 qa[4], F32 dir_x[4], F32 dir_y[4], F32 phase[4]) const
-{
-    for (S32 i = 0; i < COUNT; i++)
-    {
-        k[i]     = (F32)mK[i];
-        amp[i]   = (F32)mAmp[i];
-        qa[i]    = (F32)(mSteep[i] * mAmp[i]);
-        dir_x[i] = (F32)mDirX[i];
-        dir_y[i] = (F32)mDirY[i];
+        const waterwaves::Wave& w = mWaves[i];
         // The huge part of the phase (grid position and clock) in doubles here;
         // the shader adds only k * (dir . agent position).
-        F64 p = mK[i] * (mDirX[i] * agent_origin.mdV[VX] + mDirY[i] * agent_origin.mdV[VY])
-              - mOmega[i] * unix_time + WAVE_PHASE[i];
-        phase[i] = (F32)fmod(p, 2.0 * WAVE_PI);
+        const F64 p = w.k * (w.dir_x * agent_origin.mdV[VX] + w.dir_y * agent_origin.mdV[VY])
+                    - w.omega * unix_time + w.phase;
+        a[i * 4 + 0] = (F32)w.k;
+        a[i * 4 + 1] = (F32)w.amp;
+        a[i * 4 + 2] = (F32)(w.steep * w.amp);
+        a[i * 4 + 3] = (F32)fmod(p, 2.0 * waterwaves::PI);
+        b[i * 4 + 0] = (F32)w.dir_x;
+        b[i * 4 + 1] = (F32)w.dir_y;
+        b[i * 4 + 2] = 0.f;
+        b[i * 4 + 3] = 0.f;
     }
+    return mCount;
 }
 
 namespace
